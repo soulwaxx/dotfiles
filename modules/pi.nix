@@ -387,10 +387,6 @@ in
       ".pi/agent/web-search.json".source =
         config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/web-search.json";
 
-      # Pi auto-discovers the router; the default model remains unchanged.
-      ".pi/agent/extensions/auto-router.ts".source =
-        config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/extensions/auto-router.ts";
-
       # Extension configs — static JSON, symlinked.
       ".pi/agent/extensions/pi-permission-system/config.json".source =
         config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/permission-system.json";
