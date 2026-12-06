@@ -116,7 +116,7 @@ test("translates Claude Code agent frontmatter for pi-subagents", () => {
 		'model: "anthropic/claude-opus-5-5"',
 		'thinking: "high"',
 		"run_in_background: true",
-		'disallowed_tools: "Edit, NotebookEdit, fetch_content, mcp__notion__notion_create_pages, mcp__incident_io__alert_list, mcp__jira__create, ask_user_question"',
+		'disallowed_tools: "Edit, NotebookEdit, fetch_content, mcp__notion__notion_create_pages, mcp__incident_io__alert_list, mcp__jira__create"',
 		"prompt_mode: replace",
 		"skills: false",
 		"---",
@@ -135,7 +135,7 @@ test("expands Claude Code tool names into pi-subagents selectors", () => {
 	const { fields } = parseFrontmatter(readFileSync(generated(agentDir, "reader"), "utf8"));
 	assert.equal(fields.get("tools"), `Read, grep, ext:pi-fff/grep, ${webTools}, mcp__notion__notion_fetch`);
 	assert.equal(fields.get("model"), "sonnet");
-	assert.equal(fields.get("disallowed_tools"), "ask_user_question");
+	assert.equal(fields.get("disallowed_tools"), undefined);
 	const shell = parseFrontmatter(readFileSync(generated(agentDir, "shell"), "utf8")).fields;
 	// Without an ext: selector pi-subagents would admit every extension tool.
 	assert.equal(shell.get("tools"), "Read, Bash, ext:claude-plugins");

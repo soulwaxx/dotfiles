@@ -12,15 +12,24 @@ let
   properties = pkgs.writeText "obsidian-properties.json" (
     builtins.toJSON {
       inherit (cfg) vaultPath;
-      # List the wiki_* tools under pi's codemode (enabled in pi.nix) instead
-      # of declaring them directly, matching the MCP servers' exposure.
-      pi.toolExposure = "codemode";
+      # Keep the wiki_* tools reachable from pi's codemode (enabled in pi.nix)
+      # without listing their declarations in its description (~1.2k tokens
+      # per request), matching the MCP servers' exposure. Scripts find them
+      # with searchTools()/describeTool().
+      pi.toolExposure = "deferred";
       features = {
         guard = true;
         toc = true;
         # Deprecated: Obsidian Git exclusively owns commits and sync.
         autoCommit = false;
         retrievalRefresh = true;
+        # Prompt-time BM25 recall (package default: off). Adds up to
+        # tokenBudget tokens per prompt, and only while the index is current.
+        autoRecall = {
+          enabled = true;
+          maxResults = 3;
+          tokenBudget = 800;
+        };
       };
     }
   );

@@ -1,5 +1,13 @@
 let
-  workTaps = [
+  # Homebrew 6+ refuses formulae/casks from untrusted third-party taps. Trust
+  # is declared per tap in the Brewfile; HOMEBREW_NO_REQUIRE_TAP_TRUST is
+  # deprecated (removed 2027-12-11, https://docs.brew.sh/Tap-Trust).
+  trustedTap = name: {
+    inherit name;
+    trusted = true;
+  };
+
+  workTaps = map trustedTap [
     "argoproj/tap"
     "aws/tap"
   ];
@@ -123,7 +131,7 @@ let
   ];
 
   # Personal-host-only Homebrew packages, referenced from hosts/personal-mac.nix.
-  personalTaps = [
+  personalTaps = map trustedTap [
     "streetpea/streetpea"
   ];
 

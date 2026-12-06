@@ -171,8 +171,14 @@
           };
         in
         nix-darwin.lib.darwinSystem {
-          inherit system;
+          # Upstream template form: platform set in-module (the `system` arg is
+          # slated for deprecation), plus the flake revision recorded in each
+          # generation (`darwin-version --configuration-revision`).
           modules = [
+            {
+              nixpkgs.hostPlatform = system;
+              system.configurationRevision = self.rev or self.dirtyRev or null;
+            }
             hostModule
             home-manager.darwinModules.home-manager
             {
@@ -192,7 +198,6 @@
           ];
           specialArgs = {
             inherit
-              nixpkgs
               username
               dotfilesDir
               dotfilesPath

@@ -2,7 +2,6 @@
   config,
   pkgs,
   lib,
-  nixpkgs,
   username,
   ...
 }:
@@ -34,11 +33,11 @@ in
       # nix-darwin's module default already supplies "root", so only add admins.
       trusted-users = [ "@admin" ];
     };
-    # Pin `nixpkgs#…` shorthand and <nixpkgs> to the flake's locked nixpkgs, so
-    # `nix run nixpkgs#hello` resolves instantly and offline instead of hitting
-    # the network flake registry.
-    registry.nixpkgs.flake = nixpkgs;
-    nixPath = [ "nixpkgs=${nixpkgs}" ];
+    # `nixpkgs#…` and <nixpkgs> are pinned to the flake's locked nixpkgs by
+    # nix-darwin itself (nixpkgs.flake.setFlakeRegistry/setNixPath default on
+    # for flake-built systems), so no registry/nixPath is declared here.
+    # Flake-only: drop nix-channel and the root channels entry from NIX_PATH.
+    channel.enable = false;
     # Keep old system generations bounded without inline store optimisation.
     gc = {
       automatic = true;

@@ -105,7 +105,7 @@ let
     '';
 
   # `tools:` narrows built-ins only; any `ext:` entry turns extension tools into
-  # an allowlist, keeping codemode/MCP, todo, and question tools out of children.
+  # an allowlist, keeping codemode/MCP tools out of children.
   # pi-fff overrides the built-in grep and find; they must stay listed as
   # built-ins too, because unlisted built-in names are excluded from the child.
   # Web tools are deferred (config/pi/web-search.json), so children need the
@@ -208,8 +208,6 @@ let
       source = "npm:@tintinweb/pi-subagents";
       skills = [ ];
     }
-    "npm:@juicesharp/rpiv-todo"
-    "npm:@juicesharp/rpiv-ask-user-question"
     "npm:@soulwaxx/pi-skill-autocomplete"
   ]
   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
@@ -458,15 +456,9 @@ in
   };
 
   # pi-web-access reads this path on Linux when XDG_CONFIG_HOME is set and
-  # PI_CODING_AGENT_DIR is unset. rpiv-todo and rpiv-ask-user-question use
-  # their XDG paths on every host, falling back to ~/.config when
-  # XDG_CONFIG_HOME is unset.
+  # PI_CODING_AGENT_DIR is unset.
   xdg.configFile = {
     "pi/web-search.json".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/web-search.json";
-    "rpiv-todo/config.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/rpiv-todo.json";
-    "rpiv-ask-user-question/config.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/rpiv-ask-user-question.json";
   };
 }

@@ -39,8 +39,8 @@
   # More parallel narinfo/nar fetches on fast links (upstream default 25).
   http-connections = 50;
 
-  # `auto-optimise-store` is deliberately NOT set: inline optimisation races
-  # the daemon and can corrupt the store (NixOS/nix#7273); nix-darwin asserts
-  # against it (nix-darwin#1252). macOS dedups via scheduled nix.optimise;
+  # `auto-optimise-store` is deliberately NOT set. Its store-corruption race
+  # (NixOS/nix#7273) was fixed in Nix 2.33, but nix-darwin still asserts
+  # against it (nix-darwin#1252) and scheduled dedup keeps builds lean. macOS dedups via scheduled nix.optimise;
   # Linux via `nix run .#clean`.
 }

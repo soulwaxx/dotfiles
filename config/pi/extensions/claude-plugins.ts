@@ -158,9 +158,7 @@ export function translateAgent(source: string, file: string, env: AgentEnv) {
 			}
 		} else warnings.push(`agent ${name}: ignored unsupported field ${key}`);
 	}
-	// ask_user_question needs the parent's UI, which a child lacks.
-	denied.push("ask_user_question");
-	out.push(`disallowed_tools: ${JSON.stringify([...new Set(denied)].join(", "))}`);
+	if (denied.length) out.push(`disallowed_tools: ${JSON.stringify([...new Set(denied)].join(", "))}`);
 	// Claude Code preloads `skills:` and does not inherit the parent's skills.
 	// pi-subagents preloads only from standard skill directories, so the body
 	// reads them by path instead, as the dotfiles agents do.

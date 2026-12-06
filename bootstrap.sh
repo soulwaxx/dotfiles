@@ -78,6 +78,11 @@ elif [[ -x /nix/var/nix/profiles/default/bin/nix ]]; then
   . "$NIX_DAEMON_PROFILE"
   info "Nix already installed: $(nix --version)"
 else
+  # Scripted installer, not the official Rust nix-installer (adopted in Nix
+  # 2.36): nix-darwin's first activation aborts on an /etc/nix/nix.conf hash it
+  # does not know, and as of nix-darwin 27.05 it only knows the Rust
+  # installer's 2.33.3 output. Revisit when modules/nix/default.nix
+  # knownSha256Hashes covers current nix-installer releases.
   info "Installing Nix (upstream nixos.org installer)..."
   curl --proto '=https' --tlsv1.2 -sSf -L \
     https://nixos.org/nix/install | sh -s -- --daemon --yes
