@@ -223,7 +223,18 @@ let
     defaultProvider = config.dotfiles.pi.defaultProvider;
     defaultModel = config.dotfiles.pi.defaultModel;
     defaultThinkingLevel = "medium";
-    showCacheMissNotices = true;
+    # Explicit form of the legacy showCacheMissNotices = true, which pi
+    # migrates to all four notices.
+    notices = {
+      cacheMisses = true;
+      cacheWarming = true;
+      compactionCosts = true;
+      reasoningDrops = true;
+    };
+    # Warm prompt caches only during active runs, not for 30 idle minutes
+    # between them (the "idle" default). Idle gaps are covered on personal
+    # hosts by the 1-hour cache (PI_CACHE_RETENTION in host-specific/personal.nix).
+    cacheWarming = "streaming";
     theme = theme.name;
     defaultTools = [
       "+codemode"
@@ -231,10 +242,8 @@ let
     codemode.mode = "on";
     # Local models are unused; drop the /llama command and llama.cpp provider.
     extensions = [ "-builtin:llama.cpp" ];
-    # Opt out of the anonymous install/update ping and provider attribution
-    # headers; keep analytics sharing off explicitly rather than relying on the
-    # default.
-    enableInstallTelemetry = false;
+    # Keep analytics sharing off explicitly rather than relying on the default.
+    # (pi 1.7 removed install telemetry and its enableInstallTelemetry setting.)
     enableAnalytics = false;
     # Render mermaid diagrams once complete instead of streaming partial frames.
     markdown = {
