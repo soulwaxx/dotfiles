@@ -9,6 +9,8 @@ let
   cfg = config.dotfiles.claude.obsidian;
   homeDir = config.home.homeDirectory;
   defaultVaultPath = if pkgs.stdenv.hostPlatform.isDarwin then "${homeDir}/soulwaxx_brain" else null;
+  # Embedding model for features.semantic; pulled on activation (macOS) when absent.
+  embeddingModel = "embeddinggemma-2:270m";
   properties = pkgs.writeText "obsidian-properties.json" (
     builtins.toJSON {
       inherit (cfg) vaultPath;
@@ -29,6 +31,25 @@ let
           enabled = true;
           maxResults = 3;
           tokenBudget = 800;
+          # Hybrid recall reads chunks.json only when it fits the 3 s deadline
+          # (~60 MB); this vault's cache is ~130 MB, so it would always fall
+          # back to BM25. Off until the package has a faster vector store.
+          hybrid = false;
+        };
+        # Local semantic search through the launchd Ollama service
+        # (homebrew-packages.nix): wiki_search/CLI search use hybrid (BM25 +
+        # embeddings) by default while the model identity verifies, else BM25
+        # with a fallbackReason. embeddinggemma-2:270m won the package's gold
+        # evaluation (soulwaxx/obsidian-second-brain#86 A13); "auto" applies
+        # its documented query/document prefixes. refresh (package default:
+        # off) rebuilds the cache incrementally in a detached low-priority
+        # worker at session start and after wiki changes, so edited pages
+        # keep their vectors.
+        semantic = {
+          enabled = true;
+          model = embeddingModel;
+          promptProfile = "auto";
+          refresh = true;
         };
       };
     }
@@ -114,6 +135,22 @@ in
           verboseEcho "obsidian-cli linked into ~/.local/bin (obsidian-cli + obsidian)"
         else
           echo "WARN: Obsidian.app not found at $obsidianCli; skipping obsidian-cli PATH link." >&2
+        fi
+      '';
+    })
+
+    # The package never downloads models; features.semantic needs this one
+    # installed in the launchd Ollama (homebrew-packages.nix). Best effort:
+    # warn, never fail.
+    (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+      home.activation.obsidianEmbeddingModel = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        ollama=/opt/homebrew/bin/ollama
+        if [[ ! -x "$ollama" ]]; then
+          echo "WARN: ollama not found at $ollama; skipping ${embeddingModel} pull." >&2
+        elif ! "$ollama" list >/dev/null 2>&1; then
+          echo "WARN: the Ollama service is not reachable; skipping ${embeddingModel} pull." >&2
+        elif ! "$ollama" show ${embeddingModel} >/dev/null 2>&1; then
+          run "$ollama" pull ${embeddingModel} || echo "WARN: ollama pull ${embeddingModel} failed." >&2
         fi
       '';
     })

@@ -81,9 +81,9 @@ let
     "docker-credential-helper"
     "docker-credential-helper-ecr"
     "python3"
-    # Managed as a launchd service so retrieval reranking (soulwaxx_brain
-    # rerank.py → 127.0.0.1:11434) survives reboots instead of silently
-    # degrading to BM25-only when the server is down.
+    # Managed as a launchd service so obsidian-second-brain's semantic search
+    # (features.semantic → 127.0.0.1:11434, see obsidian-second-brain.nix)
+    # survives reboots instead of silently degrading to BM25-only.
     {
       name = "ollama";
       start_service = true;
