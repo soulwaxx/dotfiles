@@ -39,6 +39,8 @@
     registerZshShell = lib.mkIf config.dotfiles.linux.enableLoginShellRegistration (
       lib.hm.dag.entryAfter [ "installPackages" ] ''
         _register_zsh_shell() {
+          # Home Manager's activation PATH omits host tools such as sudo and chsh.
+          local PATH="$PATH:/usr/bin:/bin"
           local zsh_path="$HOME/.nix-profile/bin/zsh"
           if [ ! -x "$zsh_path" ]; then
             echo "linux: $zsh_path not executable yet; skipping login shell registration" >&2

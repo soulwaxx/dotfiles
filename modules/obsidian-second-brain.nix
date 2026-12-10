@@ -21,9 +21,6 @@ let
       pi.toolExposure = "deferred";
       features = {
         guard = true;
-        toc = true;
-        # Deprecated: Obsidian Git exclusively owns commits and sync.
-        autoCommit = false;
         retrievalRefresh = true;
         # Prompt-time BM25 recall (package default: off). Adds up to
         # tokenBudget tokens per prompt, and only while the index is current.
