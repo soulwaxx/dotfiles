@@ -12,11 +12,9 @@
     }
   ];
 
-  # pi: request Anthropic's 1-hour prompt cache instead of 5 minutes. Personal
-  # hosts use a Claude subscription, where Claude Code also defaults its main
-  # conversation to 1 hour. Work hosts pay per token and keep pi's 5-minute
-  # default, since 1-hour cache writes cost 2x input instead of 1.25x. Applies
-  # to all pi Anthropic requests, subagents included.
+  # Retain pi's long cache setting on personal hosts, including when manually
+  # selecting Anthropic. Work hosts keep pi's default to avoid higher
+  # per-token cache write costs on Anthropic.
   home.sessionVariables.PI_CACHE_RETENTION = "long";
 
   # pi-anthropic-auth labels subscription requests cc_entrypoint=sdk-cli by
