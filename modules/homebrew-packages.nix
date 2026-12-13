@@ -120,7 +120,6 @@ let
     "argoproj/tap/kubectl-argo-rollouts"
     "aws/tap/eks-node-viewer"
     "flyway"
-    "pyenv"
     "k6"
     "keeper-commander"
     "terraform-docs"
