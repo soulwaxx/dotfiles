@@ -11,46 +11,65 @@ let
   defaultVaultPath = if pkgs.stdenv.hostPlatform.isDarwin then "${homeDir}/soulwaxx_brain" else null;
   # Embedding model for features.semantic; pulled on activation (macOS) when absent.
   embeddingModel = "embeddinggemma-2:270m";
-  properties = pkgs.writeText "obsidian-properties.json" (
-    builtins.toJSON {
-      inherit (cfg) vaultPath;
-      # Keep the wiki_* tools reachable from pi's codemode (enabled in pi.nix)
-      # without listing their declarations in its description (~1.2k tokens
-      # per request), matching the MCP servers' exposure. Scripts find them
-      # with searchTools()/describeTool().
-      pi.toolExposure = "deferred";
-      features = {
-        guard = true;
-        retrievalRefresh = true;
-        # Prompt-time BM25 recall (package default: off). Adds up to
-        # tokenBudget tokens per prompt, and only while the index is current.
-        autoRecall = {
-          enabled = true;
-          maxResults = 3;
-          tokenBudget = 800;
-          # Hybrid recall reads chunks.json only when it fits the 3 s deadline
-          # (~60 MB); this vault's cache is ~130 MB, so it would always fall
-          # back to BM25. Off until the package has a faster vector store.
-          hybrid = false;
+  configDir = "${homeDir}/.config/obsidian-second-brain";
+  workConfig = "${configDir}/work.json";
+  # One config per vault, same features; sync.owner says who syncs the files
+  # (the package never syncs). A null vaultPath is filled in at activation.
+  mkProperties =
+    name:
+    { vaultPath, syncOwner }:
+    pkgs.writeText name (
+      builtins.toJSON {
+        inherit vaultPath;
+        sync.owner = syncOwner;
+        # Keep the wiki_* tools reachable from pi's codemode (enabled in pi.nix)
+        # without listing their declarations in its description (~1.2k tokens
+        # per request), matching the MCP servers' exposure. Scripts find them
+        # with searchTools()/describeTool().
+        pi.toolExposure = "deferred";
+        features = {
+          guard = true;
+          retrievalRefresh = true;
+          # Prompt-time BM25 recall (package default: off). Adds up to
+          # tokenBudget tokens per prompt, and only while the index is current.
+          autoRecall = {
+            enabled = true;
+            maxResults = 3;
+            tokenBudget = 800;
+            # Hybrid recall reads chunks.json only when it fits the 3 s deadline
+            # (~60 MB); this vault's cache is ~130 MB, so it would always fall
+            # back to BM25. Off until the package has a faster vector store.
+            hybrid = false;
+          };
+          # Local semantic search through the launchd Ollama service
+          # (homebrew-packages.nix): wiki_search/CLI search use hybrid (BM25 +
+          # embeddings) by default while the model identity verifies, else BM25
+          # with a fallbackReason. embeddinggemma-2:270m won the package's gold
+          # evaluation (soulwaxx/obsidian-second-brain#86 A13); "auto" applies
+          # its documented query/document prefixes. refresh (package default:
+          # off) rebuilds the cache incrementally in a detached low-priority
+          # worker at session start and after wiki changes, so edited pages
+          # keep their vectors.
+          semantic = {
+            enabled = true;
+            model = embeddingModel;
+            promptProfile = "auto";
+            refresh = true;
+          };
         };
-        # Local semantic search through the launchd Ollama service
-        # (homebrew-packages.nix): wiki_search/CLI search use hybrid (BM25 +
-        # embeddings) by default while the model identity verifies, else BM25
-        # with a fallbackReason. embeddinggemma-2:270m won the package's gold
-        # evaluation (soulwaxx/obsidian-second-brain#86 A13); "auto" applies
-        # its documented query/document prefixes. refresh (package default:
-        # off) rebuilds the cache incrementally in a detached low-priority
-        # worker at session start and after wiki changes, so edited pages
-        # keep their vectors.
-        semantic = {
-          enabled = true;
-          model = embeddingModel;
-          promptProfile = "auto";
-          refresh = true;
-        };
-      };
-    }
-  );
+      }
+    );
+  properties = mkProperties "obsidian-properties.json" {
+    inherit (cfg) vaultPath;
+    syncOwner = "obsidian-git";
+  };
+  # Google Drive for desktop syncs the work vault. Its path names the Drive
+  # account, so it is resolved at activation instead of committed here.
+  workProperties = mkProperties "obsidian-work-properties.json" {
+    vaultPath = null;
+    syncOwner = "external";
+  };
+  workDriveFolder = lib.escapeShellArg cfg.workVault.driveFolder;
 in
 {
   imports = [
@@ -78,6 +97,22 @@ in
         package's editable properties file and to select the brain shell vault.
       '';
     };
+
+    workVault = {
+      enable = lib.mkEnableOption ''
+        a second, Google Drive-synced work vault with its own config
+        (~/.config/obsidian-second-brain/work.json, sync.owner external) and a
+        work-brain shell that selects it through OBSIDIAN_AGENT_CONFIG'';
+      driveFolder = lib.mkOption {
+        type = lib.types.str;
+        default = "My Drive/work_brain";
+        description = ''
+          Vault folder relative to the Drive for desktop account folder
+          (~/Library/CloudStorage/GoogleDrive-<account>/). Exactly one account
+          must contain it; mark it "Available offline" in Drive for desktop.
+        '';
+      };
+    };
   };
 
   config = lib.mkMerge [
@@ -85,9 +120,9 @@ in
       # Create a user-editable property file only once; package upgrades and
       # switches must not overwrite local feature selections.
       home.activation.obsidianProperties = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        if [[ ! -e "$HOME/.config/obsidian-second-brain/properties.json" ]]; then
-          run mkdir -p "$HOME/.config/obsidian-second-brain"
-          run install -m 644 ${properties} "$HOME/.config/obsidian-second-brain/properties.json"
+        if [[ ! -e ${lib.escapeShellArg configDir}/properties.json ]]; then
+          run mkdir -p ${lib.escapeShellArg configDir}
+          run install -m 644 ${properties} ${lib.escapeShellArg configDir}/properties.json
         fi
       '';
       # The wiki skill's okf_mw middleware shells out to `python3`.
@@ -156,7 +191,7 @@ in
     # package agents) only to pin its model and thinking; the package file
     # sets neither, so it would inherit the parent session's model. The
     # frontmatter and body are copied from the package's
-    # agents/pi/wiki-vault.md (3.8.1); resync them after package updates.
+    # agents/pi/wiki-vault.md (4.1.0); resync them after package updates.
     # `disallowed_tools: web_enable` is local: see readOnlyTools in pi.nix.
     (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       home.file.".pi/agent/agents/wiki-vault.md" = {
@@ -181,6 +216,8 @@ in
       programs.zsh.initContent = ''
         brain() {
           (
+            # The default config selects this vault; drop a work-brain selection.
+            unset OBSIDIAN_AGENT_CONFIG
             cd ${lib.escapeShellArg cfg.vaultPath} || exit 1
             zsh -i
           )
@@ -191,6 +228,56 @@ in
         if [[ ! -d ${lib.escapeShellArg cfg.vaultPath} ]]; then
           echo "WARN: brain vault path '${cfg.vaultPath}' does not exist on this host." >&2
         fi
+      '';
+    })
+
+    # Work vault: one active vault per session, selected per shell by
+    # OBSIDIAN_AGENT_CONFIG; Claude and pi started from work-brain use it.
+    # The state marker is never seeded here: it comes from the reviewed
+    # `setup --vault <V> --configure --sync-owner external` run, and until then
+    # the package refuses writes with state-layout-missing.
+    (lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && cfg.workVault.enable) {
+      home.activation.obsidianWorkVault = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        obsidianWorkVault=""
+        obsidianWorkVaultMatches=0
+        for obsidianCandidate in "$HOME"/Library/CloudStorage/GoogleDrive-*/${workDriveFolder}; do
+          if [[ -d "$obsidianCandidate" ]]; then
+            obsidianWorkVault="$obsidianCandidate"
+            obsidianWorkVaultMatches=$((obsidianWorkVaultMatches + 1))
+          fi
+        done
+        if [[ "$obsidianWorkVaultMatches" -ne 1 ]]; then
+          echo "WARN: expected one Drive for desktop folder ~/Library/CloudStorage/GoogleDrive-*/${cfg.workVault.driveFolder}, found $obsidianWorkVaultMatches; skipping the work vault config." >&2
+        else
+          if [[ ! -e ${lib.escapeShellArg workConfig} ]]; then
+            obsidianWorkTmp="$(${pkgs.coreutils}/bin/mktemp)"
+            ${pkgs.jq}/bin/jq --arg vault "$obsidianWorkVault" '.vaultPath = $vault' ${workProperties} >"$obsidianWorkTmp"
+            run mkdir -p ${lib.escapeShellArg configDir}
+            run install -m 644 "$obsidianWorkTmp" ${lib.escapeShellArg workConfig}
+            rm -f "$obsidianWorkTmp"
+          fi
+          # Same rule as the package's state_layout.py: sha256(realpath)[:16].
+          obsidianWorkId="$(printf '%s' "$(${pkgs.coreutils}/bin/realpath "$obsidianWorkVault")" | ${pkgs.coreutils}/bin/sha256sum | ${pkgs.coreutils}/bin/cut -c1-16)"
+          obsidianStateHome="''${XDG_STATE_HOME:-}"
+          [[ "$obsidianStateHome" == /* ]] || obsidianStateHome="$HOME/.local/state"
+          if [[ ! -e "$obsidianStateHome/obsidian-second-brain/vaults/$obsidianWorkId/vault.json" ]]; then
+            echo "WARN: work vault has no state marker; preview and apply: OBSIDIAN_AGENT_CONFIG=${workConfig} obsidian-second-brain setup --vault \"$obsidianWorkVault\" --configure --sync-owner external" >&2
+          fi
+        fi
+      '';
+
+      programs.zsh.initContent = ''
+        work-brain() {
+          (
+            export OBSIDIAN_AGENT_CONFIG=${lib.escapeShellArg workConfig}
+            vault="$(${pkgs.jq}/bin/jq -er '.vaultPath // empty' "$OBSIDIAN_AGENT_CONFIG")" || {
+              echo "work-brain: no vaultPath in $OBSIDIAN_AGENT_CONFIG" >&2
+              exit 1
+            }
+            cd "$vault" || exit 1
+            zsh -i
+          )
+        }
       '';
     })
   ];
