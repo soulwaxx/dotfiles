@@ -70,6 +70,10 @@ let
     syncOwner = "external";
   };
   workDriveFolder = lib.escapeShellArg cfg.workVault.driveFolder;
+  # Without a personal vault the work vault is also the default config, so
+  # Claude and pi sessions started outside work-brain still use it.
+  workIsDefault = cfg.vaultPath == null && cfg.workVault.enable;
+  workTargets = [ workConfig ] ++ lib.optional workIsDefault "${configDir}/properties.json";
 in
 {
   imports = [
@@ -102,7 +106,8 @@ in
       enable = lib.mkEnableOption ''
         a second, Google Drive-synced work vault with its own config
         (~/.config/obsidian-second-brain/work.json, sync.owner external) and a
-        work-brain shell that selects it through OBSIDIAN_AGENT_CONFIG'';
+        work-brain shell that selects it through OBSIDIAN_AGENT_CONFIG. With
+        vaultPath = null it also seeds the default properties.json'';
       driveFolder = lib.mkOption {
         type = lib.types.str;
         default = "My Drive/work_brain";
@@ -116,7 +121,7 @@ in
   };
 
   config = lib.mkMerge [
-    {
+    (lib.mkIf (!workIsDefault) {
       # Create a user-editable property file only once; package upgrades and
       # switches must not overwrite local feature selections.
       home.activation.obsidianProperties = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
@@ -135,7 +140,7 @@ in
       # their scripts as explicit `python3 ...` Bash-tool calls, which run
       # through the normal permission-audited tool path and are unaffected — so
       # provisioning the interpreter and keeping the gate are not in tension.
-    }
+    })
 
     # Obsidian ships its own `obsidian-cli` inside the app bundle; the vault's
     # transport detection and any agent that shells out to `obsidian` expect it
@@ -249,13 +254,16 @@ in
         if [[ "$obsidianWorkVaultMatches" -ne 1 ]]; then
           echo "WARN: expected one Drive for desktop folder ~/Library/CloudStorage/GoogleDrive-*/${cfg.workVault.driveFolder}, found $obsidianWorkVaultMatches; skipping the work vault config." >&2
         else
-          if [[ ! -e ${lib.escapeShellArg workConfig} ]]; then
-            obsidianWorkTmp="$(${pkgs.coreutils}/bin/mktemp)"
-            ${pkgs.jq}/bin/jq --arg vault "$obsidianWorkVault" '.vaultPath = $vault' ${workProperties} >"$obsidianWorkTmp"
-            run mkdir -p ${lib.escapeShellArg configDir}
-            run install -m 644 "$obsidianWorkTmp" ${lib.escapeShellArg workConfig}
-            rm -f "$obsidianWorkTmp"
-          fi
+          # Seed each missing config once; never overwrite local edits.
+          for obsidianWorkTarget in ${lib.escapeShellArgs workTargets}; do
+            if [[ ! -e "$obsidianWorkTarget" ]]; then
+              obsidianWorkTmp="$(${pkgs.coreutils}/bin/mktemp)"
+              ${pkgs.jq}/bin/jq --arg vault "$obsidianWorkVault" '.vaultPath = $vault' ${workProperties} >"$obsidianWorkTmp"
+              run mkdir -p ${lib.escapeShellArg configDir}
+              run install -m 644 "$obsidianWorkTmp" "$obsidianWorkTarget"
+              rm -f "$obsidianWorkTmp"
+            fi
+          done
           # Same rule as the package's state_layout.py: sha256(realpath)[:16].
           obsidianWorkId="$(printf '%s' "$(${pkgs.coreutils}/bin/realpath "$obsidianWorkVault")" | ${pkgs.coreutils}/bin/sha256sum | ${pkgs.coreutils}/bin/cut -c1-16)"
           obsidianStateHome="''${XDG_STATE_HOME:-}"
