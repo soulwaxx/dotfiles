@@ -137,9 +137,9 @@ in
         btm-reset = "sudo sfltool resetbtm";
         # brew upgrade is intentionally separate: it can break dylib links if transitive
         # deps get new sonames; run this explicitly, then darwin-rebuild if needed.
-        # Ghostty needs --greedy (auto_updates cask, skipped by plain upgrade;
-        # its in-app updater is disabled in modules/ghostty.nix).
-        brew-upgrade = "brew update && brew upgrade && brew upgrade --greedy ghostty";
+        # Ghostty and Rex are auto_updates casks, skipped by plain upgrade.
+        # Skip Rex until the first switch installs it (cfg-upgrade upgrades first).
+        brew-upgrade = "brew update && brew upgrade && brew upgrade --greedy ghostty && if brew list --cask rex-app >/dev/null 2>&1; then brew upgrade --greedy --cask rex-app; fi";
         cfg-upgrade = "cfg-update && brew-upgrade && nix-switch";
         # Roll back to the previous darwin-rebuild generation
         nix-rollback = "sudo darwin-rebuild switch --rollback";

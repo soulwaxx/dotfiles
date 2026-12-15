@@ -105,6 +105,7 @@ let
     "spotify"
     "discord"
     "ghostty"
+    "rex-app"
     "visual-studio-code"
     "obsidian"
     "orbstack"

@@ -151,6 +151,18 @@ No Herd plugins are declared. On every switch, `modules/herdr.nix` only installs
 
 Package updates leave compatible running Herd servers in place. Reopen Herd to use the updated client; restart a session only when you are ready to pick up server-side changes.
 
+## Rex on macOS
+
+Both Macs install the stable `rex-app` cask alongside Ghostty + Herdr. Rex uses its own local server and multiplexer; no SSH hosts, Tailscale, device pairing, or agent hooks are configured. Quitting the client leaves sessions running. After a server restart, Rex restores the layout and opens fresh shells instead of automatically restarting agents.
+
+After the first `nix-switch` that installs Rex:
+
+1. Open Rex and run `rex config check`. In the Rex command palette, run **Apply dotfiles appearance** once to import the Catppuccin Mocha palette with Ghostty's darker background and set the font, cursor, padding, Display P3, and left Option as Alt. These are client preferences and later config reloads do not overwrite them.
+2. In **Settings → General → App Version → Update Channel**, keep **Stable** and set update checks to manual and automation to notify only. Use `brew-upgrade` or `cfg-upgrade` to upgrade Rex.app; those explicitly include the cask, which plain `brew upgrade` skips.
+3. Try `⌘T` (new tab), `⌘N` (new window), and `⌘⇧R` (reload config). Check that panes and the shell keep running: run `echo $$` in a pane, quit Rex without closing the session, reopen it, and confirm the PID is unchanged.
+
+Rex keeps its native pane/session bindings and `⌘W` behavior. Ghostty's `⌘W` Neovim passthrough is not enabled in Rex until verified there. The appearance action does not try to copy Ghostty's percentage-based line-height adjustment or titlebar style. Edit `config/rex/init.lua` for Rex shortcuts; apply edits with `rex config reload`.
+
 ## Pi maintenance
 
 Pi uses the upstream managed installer from `https://pi.dev/install.sh`, which pins core dependencies under `~/.pi/agent/install` and exposes `pi` through `~/.local/bin/pi`. Activation installs only when that executable is missing. On the first switch after migration, the installer verifies the managed release before removing the old npm copy from `~/.npm-global`; configuration, credentials, sessions, and extensions under `~/.pi/agent` remain in place. Later switches and flake updates do not upgrade an existing Pi installation. Extension sources in `modules/pi.nix` remain unversioned.
