@@ -39,6 +39,7 @@ in
     ../starship.nix
     ../neovim.nix
     ../herdr.nix
+    ../rex.nix
     ../k9s.nix
     ../terraform.nix
     ../theme

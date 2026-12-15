@@ -105,6 +105,7 @@ let
     "spotify"
     "discord"
     "ghostty"
+    "omniwm"
     "rex-app"
     "visual-studio-code"
     "obsidian"

@@ -2,7 +2,7 @@
   imports = [
     ../vscode.nix
     ../ghostty.nix
-    ../rex.nix
+    ../omniwm.nix
     ../docker-cli.nix
     ../obsidian-second-brain.nix
   ];

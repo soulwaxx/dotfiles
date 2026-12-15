@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rex,
   ...
 }:
 let
@@ -47,6 +48,7 @@ let
     pkgs.statix # nvim-lint nix source
     pkgs.p7zip
     pkgs.ripgrep
+    rex.packages.${pkgs.stdenv.hostPlatform.system}.default # personal server/CLI; no service
     pkgs.shellcheck
     pkgs.tree-sitter
     pkgs.unar

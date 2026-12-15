@@ -151,17 +151,19 @@ No Herd plugins are declared. On every switch, `modules/herdr.nix` only installs
 
 Package updates leave compatible running Herd servers in place. Reopen Herd to use the updated client; restart a session only when you are ready to pick up server-side changes.
 
-## Rex on macOS
+## Rex
 
-Both Macs install the stable `rex-app` cask alongside Ghostty + Herdr. Rex uses its own local server and multiplexer; no SSH hosts, Tailscale, device pairing, or agent hooks are configured. Quitting the client leaves sessions running. After a server restart, Rex restores the layout and opens fresh shells instead of automatically restarting agents.
+Both Macs install the stable `rex-app` cask alongside Ghostty + Herdr. Linux hosts install the pinned upstream Rex CLI and personal server, not a GUI or an always-on service. No network listener, SSH host, Tailscale, device pairing, or agent hook is configured by these dotfiles.
 
-After the first `nix-switch` that installs Rex:
+All five hosts share `config/rex/init.lua`. Edit it for shortcuts or resume rules, then run `rex config check` and `rex config reload` on the machine running the Rex server. Rex preserves the layout on server restart but opens fresh shells instead of automatically restarting agents. On macOS, `⌘T`, `⌘N`, and `⌘⇧R` open a tab, open a window, and reload Lua; native pane/session bindings and `⌘W` are unchanged.
 
-1. Open Rex and run `rex config check`. In the Rex command palette, run **Apply dotfiles appearance** once to import the Catppuccin Mocha palette with Ghostty's darker background and set the font, cursor, padding, Display P3, and left Option as Alt. These are client preferences and later config reloads do not overwrite them.
-2. In **Settings → General → App Version → Update Channel**, keep **Stable** and set update checks to manual and automation to notify only. Use `brew-upgrade` or `cfg-upgrade` to upgrade Rex.app; those explicitly include the cask, which plain `brew upgrade` skips.
-3. Try `⌘T` (new tab), `⌘N` (new window), and `⌘⇧R` (reload config). Check that panes and the shell keep running: run `echo $$` in a pane, quit Rex without closing the session, reopen it, and confirm the PID is unchanged.
+**Fully quit Rex with Cmd+Q before running `nix-switch` from another terminal on a Mac.** Quitting the app normally leaves its server and sessions running. If Rex is still running when Home Manager reaches the client preference step, it warns and skips the writes. After quitting, run `rex-apply-preferences` from another terminal, then reopen Rex. No second switch is needed.
 
-Rex keeps its native pane/session bindings and `⌘W` behavior. Ghostty's `⌘W` Neovim passthrough is not enabled in Rex until verified there. The appearance action does not try to copy Ghostty's percentage-based line-height adjustment or titlebar style. Edit `config/rex/init.lua` for Rex shortcuts; apply edits with `rex config reload`.
+`modules/rex.nix` manages the theme, terminal, and activity preferences. The Dock icon, other custom themes, connection settings, and session state stay local. A Lua reload does not reapply macOS preferences.
+
+**Catppuccin Mocha (Dotfiles)** matches Ghostty's configured palette, including the darker background that a stock theme import misses. Rex uses Display P3 without contrast or palette remapping, and uses JetBrainsMono Nerd Font Mono Medium to approximate Ghostty's thickened Regular face.
+
+Homebrew owns macOS app updates: use `brew-upgrade` or `cfg-upgrade`, which explicitly include the cask. On Linux, update the pinned Rex input with `nix flake update rex` before switching. Rex 1.0 does not expose client preferences in Lua, so the Mac activation uses selected UserDefaults keys. Recheck those keys and the custom theme payload format when updating beyond Rex 1.0.
 
 ## Pi maintenance
 

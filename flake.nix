@@ -26,6 +26,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -36,6 +40,7 @@
       home-manager,
       nixgl,
       treefmt-nix,
+      rex,
       ...
     }:
     let
@@ -244,6 +249,7 @@
               dotfilesPath
               hostname
               nixglPackages
+              rex
               ;
           };
         };
