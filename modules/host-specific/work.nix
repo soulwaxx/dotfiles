@@ -9,6 +9,7 @@ in
 {
   imports = [
     ../ssh-allowed-signers.nix
+    ../opencode.nix
   ];
 
   ssh.allowedSigners = [

@@ -124,6 +124,7 @@ let
     "flyway"
     "k6"
     "keeper-commander"
+    "opencode" # config lives in modules/opencode.nix
     "terraform-docs"
   ];
 
