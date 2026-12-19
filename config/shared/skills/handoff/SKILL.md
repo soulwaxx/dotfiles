@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to the temporary directory of the user's OS (`$TMPDIR`, else `/tmp`; `%TEMP%` on Windows) - not the current workspace.
 
+Put the date and time the handoff was written above the first section. Tell the next agent to verify any state that may have changed, such as branches, pull requests, or issues, before acting on it.
+
 If an execution table exists in the conversation, embed the most recent `## Execution table` as the first section — same heading and table format — so the next agent can resume execution from where this session left off.
 
 Include a "suggested skills" section in the document, which suggests skills that the agent should invoke.

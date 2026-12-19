@@ -12,7 +12,7 @@ Execute the work described by the most recent execution table in the conversatio
 
 Find the last `## Execution table` in the conversation.
 
-If the user also supplies a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask. The ticket supplements the execution table; it does not replace it.
+If the user also supplies a ticket reference, fetch the ticket and its linked specification, if any, and state the ticket's title before starting. If the reference is ambiguous, ask. The ticket and specification supplement the execution table; they do not replace it.
 
 ### 2. Execute row by row
 

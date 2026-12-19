@@ -10,7 +10,7 @@ Ask the questions one at a time, waiting for feedback on each question before co
 
 If a fact can be found by exploring the environment (filesystem, tools, and so on), look it up rather than asking me. The decisions are mine: put each one to me and wait for my answer.
 
-Do not act on it until I confirm we have reached a shared understanding.
+Before asking me to confirm that we have reached a shared understanding, resolve every open factual question you can answer from available evidence. Flag any material facts you could not verify rather than treating them as settled. Do not act on the plan until I confirm.
 
 Once I confirm, ask one more question: should execution stay inline or dispatch eligible steps to subagents? Recommend a choice based on the actual steps. Wait for my answer, then evaluate every step and emit an execution table. Do not stop at "shared understanding."
 
