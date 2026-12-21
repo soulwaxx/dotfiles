@@ -271,6 +271,22 @@ in
         # Prefer local branches before remotes for git checkout.
         zstyle ':completion:*:*:git-checkout:*' tag-order 'heads remotes'
 
+        # Let yazi return its last directory to the current shell.
+        y() {
+          local tmp cwd yazi_status=0
+          tmp="$(mktemp -t "yazi-cwd.XXXXXX")" || return $?
+          if command yazi "$@" --cwd-file="$tmp"; then
+            IFS= read -r -d "" cwd < "$tmp" || true
+            if [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then
+              builtin cd -- "$cwd" || yazi_status=$?
+            fi
+          else
+            yazi_status=$?
+          fi
+          command rm -f -- "$tmp" || { (( yazi_status == 0 )) && yazi_status=1; }
+          return $yazi_status
+        }
+
         # Git workflow functions
         _git_functions="${dotfilesPathExpr}/modules/zsh/git-functions.zsh"
         if [[ -r "$_git_functions" ]]; then

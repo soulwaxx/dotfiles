@@ -291,6 +291,25 @@
               ${pkgs.python3}/bin/python3 ${./tests/herdr.py} ${fixtures} ${pkgs.bash}/bin/bash
               touch $out
             '';
+        yazi =
+          pkgs.runCommand "check-yazi"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.gawk
+                pkgs.neovim-unwrapped
+                pkgs.zsh
+              ];
+            }
+            ''
+              export HOME="$TMPDIR"
+              mkdir -p config/nvim/lua/plugins modules/zsh
+              cp ${./config/nvim/lua/plugins/yazi.lua} config/nvim/lua/plugins/yazi.lua
+              cp ${./modules/zsh/default.nix} modules/zsh/default.nix
+              bash ${./tests/yazi-shell.sh}
+              nvim --headless -u NONE -i NONE -c 'luafile ${./tests/nvim-yazi.lua}'
+              touch $out
+            '';
         pi-installer = pkgs.runCommand "check-pi-installer" { } ''
           ${pkgs.python3}/bin/python3 ${./tests/pi-installer.py} \
             ${pkgs.nodejs_24}/bin/node ${./config/pi/run-installer.cjs} ${pkgs.bash}/bin/bash

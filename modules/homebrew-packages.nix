@@ -41,10 +41,12 @@ let
   # starship, atuin, git/delta, …) stay Nix-managed on both.
   cliBrews = [
     "btop"
+    "chafa"
     "cmake"
     "eza"
     "fblog"
     "fd"
+    "ffmpeg"
     "glow"
     "graphviz"
     "herdr" # config lives in modules/herdr.nix
@@ -52,11 +54,13 @@ let
     "make" # GNU make (installs as gmake)
     "nixfmt" # nvim conform + treefmt parity; Mason has no darwin-arm64 nixfmt
     "p7zip"
+    "poppler" # pdftoppm CLI
     "ripgrep"
     "shellcheck"
     "statix" # nvim-lint nix source; Mason only builds it slowly from cargo
     "tree-sitter-cli" # nvim-treesitter parser compilation (the plain `tree-sitter` formula ships only the library)
     "unar"
+    "yazi"
     "yq" # Mike Farah's Go yq (== nixpkgs yq-go)
     "yamlfmt" # YAML formatter (parity with nvim conform); also general-purpose
   ];

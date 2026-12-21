@@ -32,10 +32,12 @@ let
   # them here. LSPs/formatters are not pinned — nvim's Mason owns them.
   cliPackages = [
     pkgs.btop
+    pkgs.chafa
     pkgs.cmake
     pkgs.eza
     pkgs.fblog
     pkgs.fd
+    pkgs.ffmpeg
     pkgs.glow
     pkgs.graphviz
     pkgs.herdr # config lives in modules/herdr.nix
@@ -47,12 +49,14 @@ let
     pkgs.nixfmt # nvim conform (nix) + treefmt parity
     pkgs.statix # nvim-lint nix source
     pkgs.p7zip
+    pkgs.poppler-utils # pdftoppm CLI
     pkgs.ripgrep
     rex.packages.${pkgs.stdenv.hostPlatform.system}.default # personal server/CLI; no service
     pkgs.shellcheck
     pkgs.tree-sitter
     pkgs.unar
     pkgs.yamlfmt # YAML formatter (parity with nvim conform)
+    pkgs.yazi
     pkgs.yq-go
   ];
 

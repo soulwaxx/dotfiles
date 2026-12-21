@@ -48,10 +48,15 @@ To scope a grep to one subfolder: hover it in the explorer and press `.` to make
 | --- | --- |
 | `<leader>e` / `<leader>fe` | Toggle Snacks explorer (project root) |
 | `<leader>E` / `<leader>fE` | Toggle Snacks explorer (cwd) |
+| `<leader>fy` | Trial Yazi at the current file, or cwd for an unnamed or special buffer |
 | `<S-l>` / `<S-h>` | Next / previous buffer |
 | `<leader>,` | Switch buffer via picker |
 | `<leader>bd` | Delete the current buffer |
 | `<C-s>` | Save file |
+
+### Yazi trial
+
+In the shell, `y` opens Yazi and changes the shell directory to its final directory on native `q`; `Q` quits without returning a directory. In Neovim, `<leader>fy` opens the embedded Yazi picker. This trial does not replace Snacks explorer or FFF find/grep, and opening directories still uses the existing explorer.
 
 ### Snacks file explorer
 

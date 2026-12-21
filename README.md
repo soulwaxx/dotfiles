@@ -143,6 +143,19 @@ Useful shell aliases:
 | `linux-realign`         | Linux only: check/switch, then clean Nix store                                  |
 | `linux-upgrade`         | Linux only: update flake inputs, switch, then clean Nix store                   |
 
+## Yazi trial
+
+Use `y` in zsh to browse and return to the final directory: native `q` writes the directory for the shell wrapper, while `Q` quits without changing it. In Neovim, `<leader>fy` opens Yazi at the current file, falling back to cwd for unnamed or special buffers. Snacks explorer and FFF find/grep remain unchanged; directory opening is not redirected to Yazi. Existing `p7zip` supplies `7z` for archive support on both platforms.
+
+Check previews separately: run standalone `y` in a terminal and inspect representative text, image, and archive files; then use `<leader>fy` inside Neovim and check the same previews there. Image preview depends on the terminal and embedded terminal capabilities, so success in one does not establish success in the other.
+
+Focused regression tests (from the repository, requiring Neovim and zsh but no Yazi or plugins):
+
+```bash
+nvim --headless -u NONE -i NONE -c 'luafile tests/nvim-yazi.lua'
+bash tests/yazi-shell.sh
+```
+
 ## Herd updates
 
 Herd itself follows the standard `cfg-upgrade` workflow: Homebrew updates it on macOS, and the updated nixpkgs input supplies it on Linux. These are the latest versions available from each package manager, which can lag upstream releases. A plain `nix-switch` does not update Homebrew or `flake.lock`; do not use `herdr update` for these package-manager-owned installs.
