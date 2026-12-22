@@ -24,7 +24,7 @@ function fixture() {
 	write(join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { notion: {}, "incident-io": {} } }));
 	write(join(agentDir, "claude-plugins/config.json"), JSON.stringify({
 		pluginsDir: join(links, "plugins"),
-		models: { opus: "anthropic/claude-opus-5-5" },
+		models: { opus: "anthropic/claude-opus-5-6" },
 		tools: { Grep: "grep, ext:pi-fff/grep", WebFetch: webTools },
 		deniedTools: { WebFetch: "fetch_content" },
 	}));
@@ -113,7 +113,7 @@ test("translates Claude Code agent frontmatter for pi-subagents", () => {
 		"---",
 		'name: "manual-writer"',
 		'description: "Write one manual page."',
-		'model: "anthropic/claude-opus-5-5"',
+		'model: "anthropic/claude-opus-5-6"',
 		'thinking: "high"',
 		"run_in_background: true",
 		'disallowed_tools: "Edit, NotebookEdit, fetch_content, mcp__notion__notion_create_pages, mcp__incident_io__alert_list, mcp__jira__create"',
