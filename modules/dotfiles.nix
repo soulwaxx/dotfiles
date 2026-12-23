@@ -69,7 +69,7 @@ in
 
       defaultModel = lib.mkOption {
         type = lib.types.str;
-        default = "claude-opus-5-6";
+        default = "claude-sonnet-5-6";
         description = "Pi model selected at startup.";
       };
 

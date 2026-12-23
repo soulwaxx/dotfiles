@@ -105,7 +105,7 @@ let
     '';
 
   # `tools:` narrows built-ins only; any `ext:` entry turns extension tools into
-  # an allowlist, keeping codemode/MCP tools out of children.
+  # an allowlist, keeping codemode/MCP and todo tools out of children.
   # pi-fff overrides the built-in grep and find; they must stay listed as
   # built-ins too, because unlisted built-in names are excluded from the child.
   # Web tools are deferred (config/pi/web-search.json), so children need the
@@ -208,6 +208,7 @@ let
       source = "npm:@tintinweb/pi-subagents";
       skills = [ ];
     }
+    "npm:@juicesharp/rpiv-todo"
     "npm:@soulwaxx/pi-skill-autocomplete"
   ]
   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
@@ -460,5 +461,9 @@ in
   xdg.configFile = {
     "pi/web-search.json".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/web-search.json";
+
+    # rpiv-todo uses XDG_CONFIG_HOME, falling back to ~/.config.
+    "rpiv-todo/config.json".source =
+      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/rpiv-todo.json";
   };
 }
