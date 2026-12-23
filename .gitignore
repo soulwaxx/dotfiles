@@ -20,6 +20,10 @@ __pycache__/
 # Claude Code ephemeral state
 .claude/
 
+# Skills Claude Code syncs from claude.ai (via the ~/.claude/skills symlink)
+config/shared/skills/synced/
+config/shared/skills/.trash/
+
 # Runtime state / untracked local dirs (not owned by this repo)
 .config/
 plans/
