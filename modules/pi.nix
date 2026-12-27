@@ -89,6 +89,8 @@ let
 
   # @tintinweb/pi-subagents agent definitions. `prompt_mode: replace` gives each
   # child a fresh prompt without AGENTS.md, so the body starts by reading them.
+  # `exclude_extensions` stops each child from starting its own mcp.json servers,
+  # whose tools the `ext:` allowlist below would hide anyway.
   mkPiAgent =
     name: prompt: frontmatter:
     pkgs.writeText "pi-agent-${name}.md" ''
@@ -97,6 +99,7 @@ let
       ${lib.trim frontmatter}
       prompt_mode: replace
       skills: false
+      exclude_extensions: builtin:mcp
       ---
       First read ${config.home.homeDirectory}/.pi/agent/AGENTS.md and every AGENTS.md that applies to your working directory.
 
@@ -113,7 +116,7 @@ let
   # without web tools would see it (uncallable) on turn 1. `disallowed_tools`
   # removes it from the child's registry, where the loader cannot re-add it.
   readOnlyTools = "read, bash, grep, find, ls, ext:pi-fff/grep, ext:pi-fff/find";
-  webTools = "ext:pi-web-access/web_enable, ext:pi-web-access/web_search, ext:pi-web-access/fetch_content, ext:pi-web-access/get_search_content, ext:pi-web-access/source_check";
+  webTools = "ext:pi-web-access/web_enable, ext:pi-web-access/web_search, ext:pi-web-access/fetch_content, ext:pi-web-access/get_search_content";
 
   # Default agents are disabled in config/pi/subagents.json.
   piAgentFiles = lib.mapAttrs' (
@@ -390,7 +393,7 @@ in
         };
         deniedTools = {
           WebFetch = "fetch_content";
-          WebSearch = "web_search, source_check";
+          WebSearch = "web_search";
         };
       };
     };

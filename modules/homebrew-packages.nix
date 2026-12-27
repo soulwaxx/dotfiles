@@ -43,6 +43,7 @@ let
     "btop"
     "chafa"
     "cmake"
+    "curl-impersonate" # required by fetchContent.curl in config/pi/web-search.json
     "eza"
     "fblog"
     "fd"

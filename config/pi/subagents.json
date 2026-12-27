@@ -8,5 +8,7 @@
   "workflowsEnabled": false,
   "strictAgentFiles": true,
   "reportUsage": true,
-  "showCost": true
+  "showCost": true,
+  "showModel": true,
+  "worktreeIsolation": false
 }

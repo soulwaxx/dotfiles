@@ -1,10 +1,22 @@
 {
   "workflow": "none",
   "toolExposure": "deferred",
-  "maxInlineContentChars": 15000,
+  "allowBrowserCookies": false,
   "tools": {
     "sourceCheck": {
-      "enabled": true
+      "enabled": false
     }
+  },
+  "fetchContent": {
+    "curl": ["curl-impersonate", "--impersonate", "chrome146"]
+  },
+  "pdf": {
+    "provider": "unpdf"
+  },
+  "youtube": {
+    "enabled": false
+  },
+  "video": {
+    "enabled": false
   }
 }

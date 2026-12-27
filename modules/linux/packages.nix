@@ -34,6 +34,7 @@ let
     pkgs.btop
     pkgs.chafa
     pkgs.cmake
+    pkgs.curl-impersonate # required by fetchContent.curl in config/pi/web-search.json
     pkgs.eza
     pkgs.fblog
     pkgs.fd
