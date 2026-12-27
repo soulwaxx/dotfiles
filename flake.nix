@@ -312,7 +312,11 @@
             '';
         pi-installer = pkgs.runCommand "check-pi-installer" { } ''
           ${pkgs.python3}/bin/python3 ${./tests/pi-installer.py} \
-            ${pkgs.nodejs_24}/bin/node ${./config/pi/run-installer.cjs} ${pkgs.bash}/bin/bash
+            ${pkgs.nodejs_26}/bin/node ${./config/pi/run-installer.cjs} ${pkgs.bash}/bin/bash
+          touch $out
+        '';
+        pi-roam = pkgs.runCommand "check-pi-roam" { nativeBuildInputs = [ pkgs.bash ]; } ''
+          bash ${./tests/pi-roam.sh} ${./modules/pi-roam/pi-roam.sh}
           touch $out
         '';
         claude-plugins =
@@ -334,7 +338,7 @@
           mkdir -p tests config/pi/extensions
           cp ${./tests/pi-claude-plugins.mjs} tests/pi-claude-plugins.mjs
           cp ${./config/pi/extensions/claude-plugins.ts} config/pi/extensions/claude-plugins.ts
-          ${pkgs.nodejs_24}/bin/node --test tests/pi-claude-plugins.mjs
+          ${pkgs.nodejs_26}/bin/node --test tests/pi-claude-plugins.mjs
           touch $out
         '';
         bootstrap =

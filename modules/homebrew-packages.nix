@@ -66,7 +66,7 @@ let
   ];
 
   devToolchainBrews = [
-    "node@24" # LTS parity with Linux and npm-based activation scripts; keg-only, so PATH is declared in modules/dotfiles.nix
+    "node@26" # parity with Linux and npm-based activation scripts. An alias of `node` until Node 27, then keg-only, so PATH is declared in modules/dotfiles.nix
     "uv"
     "pre-commit"
     "rust"

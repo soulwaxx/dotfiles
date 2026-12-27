@@ -13,6 +13,7 @@
       ../modules/profiles/base-home.nix
       ../modules/profiles/darwin-home.nix
       ../modules/profiles/personal-home.nix
+      ../modules/pi-roam
     ];
     home.homeDirectory = "/Users/${username}";
   };

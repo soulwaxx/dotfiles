@@ -8,7 +8,6 @@
 let
   dotfiles = config.dotfiles.path;
   jsonFormat = pkgs.formats.json { };
-  subagentModels = config.dotfiles.pi.subagentModels;
   workPlugins = config.dotfiles.claude.enableWorkIntegrations;
   claudePluginsPackageDir = "${config.home.homeDirectory}/.pi/agent/claude-plugins";
   mkCurlInstaller = import ./lib/mk-curl-installer.nix { inherit lib pkgs; };
@@ -117,84 +116,25 @@ let
   webTools = "ext:pi-web-access/web_enable, ext:pi-web-access/web_search, ext:pi-web-access/fetch_content, ext:pi-web-access/get_search_content, ext:pi-web-access/source_check";
 
   # Default agents are disabled in config/pi/subagents.json.
-  piAgentFiles = {
-    ".pi/agent/agents/scout.md" = {
-      source = mkPiAgent "scout" (builtins.readFile ../config/shared/agents/scout.md) ''
-        description: Use for read-only codebase investigation that traces behavior, locates relevant files, callers, and tests, and returns cited evidence.
-        tools: ${readOnlyTools}
-        disallowed_tools: web_enable
-        model: ${subagentModels.scout}
-        thinking: low
-      '';
+  piAgentFiles = lib.mapAttrs' (
+    name: agent:
+    lib.nameValuePair ".pi/agent/agents/${name}.md" {
+      source = mkPiAgent name (agent.mkPrompt "${config.home.homeDirectory}/.pi/agent/skills") (
+        lib.concatStringsSep "\n" (
+          [
+            "description: ${agent.description}"
+            "tools: ${readOnlyTools}${lib.optionalString agent.write ", edit, write"}${lib.optionalString agent.web ", ${webTools}"}"
+          ]
+          ++ lib.optional (!agent.web) "disallowed_tools: web_enable"
+          ++ [
+            "model: ${agent.model}"
+            "thinking: ${agent.thinking}"
+          ]
+        )
+      );
       force = true;
-    };
-    ".pi/agent/agents/reviewer.md" = {
-      # Agents preload no skills (`skills: false`), so point the reviewer at
-      # the code-review skill file.
-      source =
-        mkPiAgent "reviewer"
-          (
-            ''
-              For diff reviews only, read ${config.home.homeDirectory}/.pi/agent/skills/code-review/SKILL.md and follow it as the review contract.
-
-            ''
-            + builtins.readFile ../config/shared/agents/reviewer.md
-          )
-          ''
-            description: Use for read-only diff reviews against an explicit fixed point, or current-state audits of named files, configuration, or behavior against supplied criteria.
-            tools: ${readOnlyTools}
-            disallowed_tools: web_enable
-            model: ${subagentModels.reviewer}
-            thinking: high
-          '';
-      force = true;
-    };
-    ".pi/agent/agents/researcher.md" = {
-      source =
-        mkPiAgent "researcher"
-          (
-            ''
-              Read ${config.home.homeDirectory}/.pi/agent/skills/research/SKILL.md for its sourcing and verification rules. Return the brief in your response; do not follow its file-writing steps.
-
-            ''
-            + builtins.readFile ../config/shared/agents/researcher.md
-          )
-          ''
-            description: Use for read-only local and web research on a bounded question; return inspected primary-source citations, findings, and unknowns without editing or publishing.
-            tools: ${readOnlyTools}, ${webTools}
-            model: ${subagentModels.worker}
-            thinking: high
-          '';
-      force = true;
-    };
-    ".pi/agent/agents/infra-reviewer.md" = {
-      source =
-        mkPiAgent "infra-reviewer"
-          (
-            ''
-              Read ${config.home.homeDirectory}/.pi/agent/skills/infra-review/SKILL.md and follow it as the review contract.${config.dotfiles.claudePlugins.kubernetesSkillHint}
-
-            ''
-            + builtins.readFile ../config/shared/agents/infra-reviewer.md
-          )
-          ''
-            description: Use for read-only operational-risk review of Terraform/OpenTofu, Kubernetes/GitOps, and infrastructure security; verify official docs and report evidence-backed findings without applying changes.
-            tools: ${readOnlyTools}, ${webTools}
-            model: ${subagentModels.reviewer}
-            thinking: high
-          '';
-      force = true;
-    };
-    ".pi/agent/agents/worker.md" = {
-      source = mkPiAgent "worker" (builtins.readFile ../config/shared/agents/worker.md) ''
-        description: Use for an already well-scoped implementation task with clear success criteria; make minimal edits and run focused verification.
-        tools: ${readOnlyTools}, edit, write, ${webTools}
-        model: ${subagentModels.worker}
-        thinking: high
-      '';
-      force = true;
-    };
-  };
+    }
+  ) (import ./lib/subagents.nix { inherit lib config; });
 
   piPackages = [
     "npm:@gotgenes/pi-permission-system"
@@ -322,14 +262,14 @@ in
         url = "https://pi.dev/install.sh";
         binPath = "$HOME/.local/bin/pi";
         installerCommand = [
-          "${pkgs.nodejs_24}/bin/node"
+          "${pkgs.nodejs_26}/bin/node"
           "${../config/pi/run-installer.cjs}"
           "${pkgs.bash}/bin/bash"
         ];
         # Prefer the managed entrypoint and expose the old npm install so the
         # upstream installer can migrate it after verifying the new release.
         extraPath = [
-          "${pkgs.nodejs_24}/bin"
+          "${pkgs.nodejs_26}/bin"
           "$HOME/.local/bin"
           "$HOME/.npm-global/bin"
           "/usr/bin"
@@ -356,8 +296,8 @@ in
           while IFS= read -r pkg; do
             [[ -n "$pkg" ]] || continue
             verboseEcho "pi: pruning undeclared package $pkg"
-            run env PATH="${pkgs.nodejs_24}/bin:${pkgs.coreutils}/bin:/usr/bin:/bin" \
-              ${pkgs.nodejs_24}/bin/npm uninstall --prefix "$npm_dir" "$pkg" >/dev/null 2>&1 \
+            run env PATH="${pkgs.nodejs_26}/bin:${pkgs.coreutils}/bin:/usr/bin:/bin" \
+              ${pkgs.nodejs_26}/bin/npm uninstall --prefix "$npm_dir" "$pkg" >/dev/null 2>&1 \
               || echo "pi: WARN: failed to prune undeclared package $pkg" >&2
           done <<< "$extras"
         }

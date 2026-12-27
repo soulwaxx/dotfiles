@@ -154,7 +154,7 @@ in
       # without installing a second copy or pointing at a versioned Claude cache.
       home.file.".local/bin/obsidian-second-brain" = {
         source = pkgs.writeShellScript "obsidian-second-brain" ''
-          exec ${pkgs.nodejs_24}/bin/node \
+          exec ${pkgs.nodejs_26}/bin/node \
             "$HOME/.pi/agent/npm/node_modules/@soulwaxx/obsidian-second-brain/scripts/obsidian-second-brain.mjs" "$@"
         '';
         executable = true;

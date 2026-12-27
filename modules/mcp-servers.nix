@@ -1,4 +1,4 @@
-# Shared MCP server definitions for both harnesses.
+# Shared MCP server definitions for Claude Code, pi and OpenCode.
 # modules/pi.nix adds pi-only fields; modules/claude/mcp.nix maps over them
 # to add the `type = "http"/"stdio"` field Claude's schema requires (inferred
 # here from whether an entry has `url` or `command`).

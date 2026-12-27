@@ -3,13 +3,6 @@
     ../host-specific/personal.nix
   ];
 
-  dotfiles.pi = {
-    defaultProvider = "openai-codex";
-    defaultModel = "gpt-6.2-sol";
-    subagentModels = {
-      scout = "openai-codex/gpt-6-luna";
-      reviewer = "openai-codex/gpt-6.2-sol";
-      worker = "openai-codex/gpt-6.1-terra";
-    };
-  };
+  # Provider and subagent models are the defaults in modules/dotfiles.nix.
+  dotfiles.pi.defaultModel = "claude-opus-5-6";
 }

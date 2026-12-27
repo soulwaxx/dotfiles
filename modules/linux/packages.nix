@@ -63,7 +63,7 @@ let
   devToolchainPackages = [
     pkgs.cargo # rust toolchain; macOS uses brew rust
     pkgs.clippy
-    pkgs.nodejs_24 # Node 24 LTS parity with macOS Homebrew node@24
+    pkgs.nodejs_26 # Node 26 parity with macOS Homebrew node@26
     pkgs.opentofu # Linux stays on the Nix-native Terraform-compatible CLI
     pkgs.pre-commit # keep: macOS uses brew pre-commit (python ecosystem)
     pkgs.rust-analyzer

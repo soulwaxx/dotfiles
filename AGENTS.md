@@ -16,6 +16,8 @@ local-only files, MCP, and Claude plugin wiring.
   `modules/linux/packages.nix`. Pinned Terraform: `modules/terraform.nix`.
 - Edit hand-maintained files in `config/` (mostly out-of-store symlinks, live
   immediately). Generated pi `settings.json`/`mcp.json` change via Nix modules.
+- Pi Roam (`modules/pi-roam`, `personal-mac` only) has no permission system;
+  README "Pi Roam" lists the accepted gaps.
 - `config/claude/settings.json`: activation resets live settings except runtime
   `pluginConfigs`.
 - MCP servers: `modules/mcp-servers.nix`. Shared skills:

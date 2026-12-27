@@ -153,8 +153,8 @@ in
         ];
         nixProfileBinDir = ".nix-profile/bin";
         darwinPackageBinDirs = [
-          "/opt/homebrew/opt/node@24/bin"
-          "/usr/local/opt/node@24/bin"
+          "/opt/homebrew/opt/node@26/bin"
+          "/usr/local/opt/node@26/bin"
           "/opt/homebrew/bin"
           "/usr/local/bin"
           "/opt/homebrew/opt/ncurses/bin"
