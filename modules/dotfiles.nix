@@ -153,6 +153,10 @@ in
         ];
         nixProfileBinDir = ".nix-profile/bin";
         darwinPackageBinDirs = [
+          # Keg-only. macOS's LibreSSL curl lacks ML-KEM, so it cannot reach
+          # servers that require post-quantum key exchange.
+          "/opt/homebrew/opt/curl/bin"
+          "/usr/local/opt/curl/bin"
           "/opt/homebrew/opt/node@26/bin"
           "/usr/local/opt/node@26/bin"
           "/opt/homebrew/bin"
