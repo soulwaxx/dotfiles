@@ -22,8 +22,14 @@ let
     exec ${pkgs.bash}/bin/bash ${./pi-roam.sh} "$@"
   '';
 
+  # Packages pi installs (modules/pi.nix); `pi update` upgrades them for both.
+  piPackages = "${home}/.pi/agent/npm/node_modules";
+
   piJson = {
     host = "127.0.0.1";
+    # The wiki: read tools, skills, recall and checks on wiki pages. It uses the
+    # same package and properties.json as pi (modules/obsidian-second-brain.nix).
+    plugins.sources = [ "${piPackages}/@soulwaxx/obsidian-second-brain" ];
     kinds = {
       "pi.sessions.defaults".value.model = {
         provider.thing = "pi.providers.${provider}:${provider}";
@@ -45,10 +51,10 @@ let
   # GitHub is absent: Pi Roam accepts neither headers here nor a
   # registered OAuth client, so agents use gh.
   mcpJson.mcpServers = {
-    # The package pi installs (modules/pi.nix), with pi's web-search.json.
+    # Uses pi's web-search.json.
     web = {
       command = "${nodeBin}/node";
-      args = [ "${home}/.pi/agent/npm/node_modules/pi-web-access/dist/mcp-cli.js" ];
+      args = [ "${piPackages}/pi-web-access/dist/mcp-cli.js" ];
     };
   };
 

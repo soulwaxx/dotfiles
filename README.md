@@ -221,11 +221,13 @@ On the first start, open the link and sign in to the declared Anthropic provider
 
 - **Shared with pi:** `AGENTS.md`, skills, prompts, web search, default model, and the subagent definitions in `modules/lib/subagents.nix`. Skills and prompts are linked one by one, so a new one needs a switch to appear in Pi Roam.
 - **Subagents:** Pi Roam has no named agent profiles. A generated `subagents` skill tells the main agent which model and tools to pass. All of them get `bash`, their only way to search files; only `worker` gets `write` and `edit`.
+- **Wiki:** the `@soulwaxx/obsidian-second-brain` package that pi installs is also loaded as a Pi Roam plugin, with the same `properties.json` and vault. After `pi update` upgrades it, run `pi-roam apply`. `pi-roam plugin list` shows whether it is loaded. The launcher does not pass `OBSIDIAN_AGENT_CONFIG`, so Pi Roam always uses the default vault, also from `work-brain`.
 - **GitHub:** agents use `gh`. Pi Roam cannot authenticate to GitHub's MCP server.
 
 Accepted security gaps, to revisit before enabling any remote access (Radius, LAN, or a proxy):
 
 - Nothing replaces `config/pi/permission-system.json`. The main agent and every subagent run any command as your user without confirmation, and can read `~/.secrets` and other credentials.
+- The wiki plugin checks only the `write` and `edit` tools. Shell commands can change wiki pages unchecked, and a plugin that is off or fails to load checks nothing.
 - Read-only subagents are read-only by instruction: `bash` can still change files. Their tool lists also apply only when the main agent passes them.
 - The launcher passes an allowlist of environment variables, so values exported from `~/.secrets` do not reach agents that way. This is not isolation.
 - Pi Roam listens on localhost only, and repository `.pi/mcp.json` files are off.
