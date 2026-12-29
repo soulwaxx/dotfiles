@@ -119,6 +119,7 @@ test("translates Claude Code agent frontmatter for pi-subagents", () => {
 		'disallowed_tools: "Edit, NotebookEdit, fetch_content, mcp__notion__notion_create_pages, mcp__incident_io__alert_list, mcp__jira__create"',
 		"prompt_mode: replace",
 		"skills: false",
+		"exclude_extensions: pi-extension",
 		"---",
 		`First read ${join(agentDir, "AGENTS.md")} and every AGENTS.md that applies to your working directory.`,
 		"",

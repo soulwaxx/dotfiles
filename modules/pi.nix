@@ -90,7 +90,10 @@ let
   # @tintinweb/pi-subagents agent definitions. `prompt_mode: replace` gives each
   # child a fresh prompt without AGENTS.md, so the body starts by reading them.
   # `exclude_extensions` stops each child from starting its own mcp.json servers,
-  # whose tools the `ext:` allowlist below would hide anyway.
+  # whose tools the `ext:` allowlist below would hide anyway. Only the worker
+  # keeps Ponytail's prompt. Its nested pi-extension/package.json stops
+  # pi-subagents discovering the outer package name, leaving the directory
+  # name as the only match. Recheck if the upstream entry point changes.
   mkPiAgent =
     name: prompt: frontmatter:
     pkgs.writeText "pi-agent-${name}.md" ''
@@ -99,7 +102,7 @@ let
       ${lib.trim frontmatter}
       prompt_mode: replace
       skills: false
-      exclude_extensions: builtin:mcp
+      exclude_extensions: builtin:mcp${lib.optionalString (name != "worker") ", pi-extension"}
       ---
       First read ${config.home.homeDirectory}/.pi/agent/AGENTS.md and every AGENTS.md that applies to your working directory.
 
@@ -153,10 +156,16 @@ let
     }
     "npm:@juicesharp/rpiv-todo"
     "npm:@soulwaxx/pi-skill-autocomplete"
+    # Extension only: its skills would add system-prompt entries.
+    {
+      source = "npm:@dietrichgebert/ponytail";
+      skills = [ ];
+    }
   ]
   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
     "npm:@soulwaxx/obsidian-second-brain"
   ]
+  ++ lib.optionals config.dotfiles.pi.billionContext.enable [ "npm:billion-context" ]
   # Local package whose agents/ the claude-plugins extension generates, so
   # pi-subagents ranks them below every personal or project agent.
   ++ lib.optionals workPlugins [ claudePluginsPackageDir ];
@@ -250,8 +259,42 @@ let
 
   piSettingsFile = jsonFormat.generate "pi-settings.json" piSettings;
   piMcpFile = jsonFormat.generate "pi-mcp.json" piMcp;
+
+  # billion-context proxy (macOS): launchd runs it from the copy pi installs,
+  # which makes that proxy's own updater refresh it through `pi update`.
+  billionContextPort = "8787";
+  billionContextEntry = "${config.home.homeDirectory}/.pi/agent/npm/node_modules/billion-context/dist/index.js";
 in
 {
+  imports = [
+    { options.dotfiles.pi.billionContext.enable = lib.mkEnableOption "the billion-context pi package"; }
+  ];
+
+  # KeepAlive retries until the package exists, so a failed first install
+  # recovers on the next pi start.
+  launchd.agents.billion-context = lib.mkIf config.dotfiles.pi.billionContext.enable {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "${pkgs.nodejs_26}/bin/node"
+        billionContextEntry
+        "start"
+        "--host"
+        "127.0.0.1"
+        "--port"
+        billionContextPort
+      ];
+      RunAtLoad = true;
+      KeepAlive = true;
+      ThrottleInterval = 30;
+      EnvironmentVariables = {
+        PATH = "${pkgs.nodejs_26}/bin:${config.home.homeDirectory}/.local/bin:/usr/bin:/bin";
+        BILI_PI_BIN = "${config.home.homeDirectory}/.local/bin/pi";
+      };
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/billion-context.log";
+    };
+  };
+
   home = {
     # pi already copies via OSC 52 over SSH, but a pi started inside a
     # multiplexer and reattached later over SSH has no SSH_* variables.
@@ -282,6 +325,21 @@ in
           verboseEcho "pi: installed version: $("$BIN_PATH" --version 2>/dev/null || echo unknown)"
         '';
       };
+
+      # First install only; the proxy's updater upgrades. Needs the linked
+      # settings.json, which lists the package.
+      installBillionContext = lib.mkIf config.dotfiles.pi.billionContext.enable (
+        lib.hm.dag.entryAfter [ "installPi" "linkGeneration" ] ''
+          _install_billion_context() {
+            [[ ! -f "${billionContextEntry}" ]] || return 0
+            run env PATH="${pkgs.nodejs_26}/bin:$HOME/.local/bin:/usr/bin:/bin" \
+              "$HOME/.local/bin/pi" update --extension npm:billion-context \
+              || echo "pi: WARN: failed to install billion-context" >&2
+          }
+          _install_billion_context
+          unset -f _install_billion_context
+        ''
+      );
 
       # Wrapped in a function: activation entries are concatenated into one
       # `set -eu` script, so a bare `exit 0` here would silently skip every
@@ -364,6 +422,16 @@ in
         config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/prompts/init.md";
     }
     // piAgentFiles
+    // lib.optionalAttrs config.dotfiles.pi.billionContext.enable {
+      # Makes pi attach to the launchd proxy and never spawn its own. Files here
+      # load before package extensions, and billion-context reads the variable
+      # at load time.
+      ".pi/agent/extensions/billion-context-attach.ts".text = ''
+        export default function () {
+          process.env.BILLION_CONTEXT_ATTACH ??= "http://127.0.0.1:${billionContextPort}";
+        }
+      '';
+    }
     // lib.optionalAttrs workPlugins {
       # Claude Code plugin compatibility (modules/claude-plugins, README).
       ".pi/agent/extensions/claude-plugins.ts".source =
@@ -408,5 +476,13 @@ in
     # rpiv-todo uses XDG_CONFIG_HOME, falling back to ~/.config.
     "rpiv-todo/config.json".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/rpiv-todo.json";
+
+    # ponytail uses XDG_CONFIG_HOME, falling back to ~/.config.
+    "ponytail/config.json".source =
+      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/ponytail.json";
+  }
+  // lib.optionalAttrs config.dotfiles.pi.billionContext.enable {
+    "billion-context/billion-context.json".source =
+      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/billion-context.json";
   };
 }

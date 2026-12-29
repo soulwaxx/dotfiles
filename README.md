@@ -115,12 +115,13 @@ Start with `flake.nix`, then read `modules/profiles/base-home.nix` plus the rele
 
 ## Maintenance rules
 
+- Prefer declarative ownership over exact reproducibility: the repository declares which tools are installed and how they are configured, and tools stay unpinned by default. Justify each pin or other exception next to it. `flake.lock` and the pinned Terraform binary still apply.
 - Add a host by editing the `darwinHosts` or `linuxHosts` inventory in `flake.nix`, then add only the role/platform delta under `hosts/` or `modules/host-specific/`.
 - Add macOS Homebrew formulae/casks to `modules/homebrew-packages.nix`.
 - Add Linux CLI packages to `modules/linux/packages.nix`; Linuxbrew is intentionally not used.
 - Add Kubernetes tools on macOS via Homebrew (`modules/homebrew-packages.nix` `kubernetesBrews`, folded into `workBrews`) and on Linux via Nix (`modules/linux/packages.nix` `kubernetesPackages`, gated by `dotfiles.kubernetes.enable`), or a dedicated module such as `modules/k9s.nix`. Both paths follow `dotfiles.kubernetes.enable`, which is false on `personal-mac`.
 - Add a package to another Nix module when Home Manager needs it for generated config, shell activation, runtime integration, or platform-specific ownership.
-- Run `nix run .#check` before switching hosts; it runs the dotfiles behavior checks (`bootstrap`, `claude-plugins`, `claude-state-jq`, `herdr`, `pi-claude-plugins`, `pi-installer`, and `pi-roam`), then evaluates each host's activation/system derivation path so a broken `home.file` source or package attr fails fast without a cross-build. Tests and flake checks are executable verification, not model directives.
+- Run `nix run .#check` before switching hosts; it runs the dotfiles behavior checks (`bootstrap`, `claude-plugins`, `claude-state-jq`, `herdr`, `pi-claude-plugins`, `pi-config`, `pi-installer`, and `pi-roam`), then evaluates each host's activation/system derivation path so a broken `home.file` source or package attr fails fast without a cross-build. Tests and flake checks are executable verification, not model directives.
 - Run `nix run .#check-build` when changing activation scripts, generated files, MCP wiring, or Home Manager/nix-darwin module structure. It builds every declared host output for the current system; other-system hosts are evaluation-checked only. `nix run .#check-full` runs `check` and then `check-build`.
 - Add shared MCP servers in `modules/mcp-servers.nix`; add tool-specific differences inside that server entry instead of duplicating definitions in `modules/claude/mcp.nix`.
 - Treat `~/.pi/agent/settings.json` and `~/.pi/agent/mcp.json` as read-only. Home Manager owns both files. Change Pi settings, packages, extensions, and MCP servers in this repository, then switch the host.
@@ -228,6 +229,67 @@ Accepted security gaps, to revisit before enabling any remote access (Radius, LA
 - Read-only subagents are read-only by instruction: `bash` can still change files. Their tool lists also apply only when the main agent passes them.
 - The launcher passes an allowlist of environment variables, so values exported from `~/.secrets` do not reach agents that way. This is not isolation.
 - Pi Roam listens on localhost only, and repository `.pi/mcp.json` files are off.
+
+### Ponytail
+
+[Ponytail](https://github.com/DietrichGebert/ponytail) adds a "write less code" instruction to Pi's system prompt. It is configured for Pi only, not Claude Code. `modules/pi.nix` declares `npm:@dietrichgebert/ponytail`, unpinned, on every host with its skills filtered out. Of the generated and plugin subagents, only `worker` keeps it; `wiki-vault` and the others exclude it.
+
+- **Install:** switch, then start Pi; it installs missing declared packages at startup.
+- **Settings:** `config/pi/ponytail.json`, linked to `~/.config/ponytail/config.json` (`lite` mode, quiet startup, status visible). The link points into this checkout, so editing the file or running `/ponytail default <mode>` changes a tracked file. `PONYTAIL_DEFAULT_MODE` overrides it.
+- **Update:** `pi update --extension npm:@dietrichgebert/ponytail` (or `pi update --extensions`), then restart Pi.
+- **Troubleshooting:** check `pi list` and `/ponytail status`. A session keeps its own mode, and a message that is only `stop ponytail` or `normal mode` turns it off. The `/ponytail-*` skill commands do not work because the skills are filtered out.
+- **Rollback:** `/ponytail off` for one session, or set `defaultMode` to `off` for new ones.
+
+### Billion Context
+
+[Billion Context](https://github.com/ranxianglei/billion-context) is a local proxy that compresses long Pi conversations. It is enabled on `personal-mac` only (`dotfiles.pi.billionContext.enable`). It sees all routed model traffic, including provider credentials, and upgrades itself to unreviewed new releases.
+
+**Install.** `nix run .#personal-mac` installs `npm:billion-context` with `pi update` if it is missing, starts the launchd agent `org.nix-community.home.billion-context` on `127.0.0.1:8787`, and adds a Pi extension that attaches to it. A failed install only warns. Restart Pi afterwards.
+
+**Settings.** `config/pi/billion-context.json` is linked to `~/.config/billion-context/billion-context.json`. It uses the external proxy (`pi.inline: false`), disables its subagent tools, keeps `/acp` and `/acp-cache`, and enables content retrieval (CCR), persistence, and cache keepalive. Edits in the checkout apply through the link; restart the proxy and Pi. Saving settings in the proxy's web UI can instead replace the link with a regular file, which the next switch renames to `*.hm-backup`.
+
+Before using it, note:
+
+- **Permissions and wiki guard:** `decompress` with `toFile` writes from the proxy process. Pi's path rules and the wiki write guard do not check that path, so it can overwrite files or wiki pages, including from agents meant to be read-only.
+- **Usage:** keepalive replays the last request of an idle Anthropic-wire session to keep the provider cache warm, for up to 2 hours. These requests count against your usage.
+- **Retention:** conversations and retrieved content are stored in cleartext under `~/.local/share/billion-context/`, with no expiry (archiving and cleanup are off). Logs are in `~/.local/state/billion-context/` and `~/Library/Logs/billion-context.log`; launchd does not rotate the latter. The proxy has no authentication, so other local processes can reach it. List or delete sessions with `node ~/.pi/agent/npm/node_modules/billion-context/dist/index.js sessions ls` (or `sessions rm <id>`).
+
+**Updates.** The running proxy checks npm and, after a staggered delay (15 minutes to 48 hours by default), upgrades its Pi-managed copy through `pi update`. `pi update --extension npm:billion-context` upgrades immediately. A critical advisory only logs a warning for Pi-managed copies; it does not force a version change or downgrade. `bili pin` does not hold this automatic `pi update` path. Nothing restarts automatically: when no request is running, restart the proxy, then Pi.
+
+```bash
+launchctl kickstart -k gui/$(id -u)/org.nix-community.home.billion-context
+```
+
+**Troubleshooting and recovery.**
+
+```bash
+launchctl print gui/$(id -u)/org.nix-community.home.billion-context
+tail -n 50 ~/Library/Logs/billion-context.log
+lsof -nP -iTCP:8787 -sTCP:LISTEN   # another process on the port?
+```
+
+If the package is missing, run `pi update --extension npm:billion-context`; launchd retries every 30 seconds. If the proxy is down, Pi does not start a second one: requests go directly to the provider **uncompressed**. A long session can then exceed the model's context window or be refused locally. Restart the agent with the command above; Pi retries the connection on later requests, or restart Pi. `BILLION_CONTEXT_PLUGIN=0 pi` starts Pi without routing through the proxy; use a new session for this.
+
+**Rollback.** For a temporary bypass, use `BILLION_CONTEXT_PLUGIN=0 pi` in a fresh session. To remove the integration, revert the host opt-in and its corresponding host test expectation together, run both checks, switch, and restart Pi. Stored data stays until you delete it. Don't append a version to either Pi npm declaration: the activation allowlist matches unversioned package names and would prune the installed copy.
+
+`darwin-rebuild switch --rollback` does not restore the Pi-installed package version, checkout-linked settings, or stored data. A session compressed by the proxy may not fit when resumed without it.
+
+### Smoke tests
+
+These confirm installation and wiring only. They do not test or accept the permission rules.
+
+```bash
+nix run .#check
+pi list
+curl -fsS http://127.0.0.1:8787/__bili/health   # personal-mac
+curl -fsS http://127.0.0.1:8787/__bili/status   # running and installed versions
+```
+
+In a new Pi session, check `/ponytail status` and the footer for `lite`. Toggle `/ponytail off` and `/ponytail lite`. On `personal-mac`, use a non-sensitive test project:
+
+1. Send a prompt and check `/acp` and `/acp-cache`. Confirm only one proxy listens on port 8787.
+2. Start a scout and a worker. Check that the proxy tracks their sessions, only the worker gets Ponytail, and no duplicate delegation tools appear.
+3. In a long test session, confirm `/acp` reports compression and recover an earlier detail by retrieval. After an update, restart the idle proxy and Pi and compare running and installed versions again.
 
 ### Claude Code plugins
 

@@ -11,6 +11,7 @@
 ## Code
 
 - Reuse repository patterns first, then standard-library/platform features, then installed dependencies; justify any new dependency.
+- Simplify the implementation, not the agreed scope. Preserve requirements, validation, and correctness.
 - No speculative abstractions or configuration, and no defensive handling for states that established invariants exclude — extra indirection and dead branches hide real bugs.
 - When moving or consolidating code, preserve its validation, error handling, security, and accessibility. Remove code and imports your change makes unused.
 - Make no change when the evidence does not support one; explain why.

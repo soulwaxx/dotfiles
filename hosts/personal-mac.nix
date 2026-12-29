@@ -16,5 +16,6 @@
       ../modules/pi-roam
     ];
     home.homeDirectory = "/Users/${username}";
+    dotfiles.pi.billionContext.enable = true;
   };
 }

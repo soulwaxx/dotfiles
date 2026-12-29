@@ -256,30 +256,33 @@
 
       treefmtWrapperFor = pkgs: (treefmt-nix.lib.evalModule pkgs ./treefmt.nix).config.build.wrapper;
 
+      # Apply `f` to every host's Home Manager config, not just this system's:
+      # tests read context-free strings, so foreign hosts are exercised too
+      # (there is no CI to build Linux checks on Linux).
+      mapHomes =
+        f:
+        lib.mapAttrs (
+          hostname: host:
+          f host (
+            if lib.hasSuffix "darwin" host.system then
+              self.darwinConfigurations.${hostname}.config.home-manager.users.${host.username}
+            else
+              self.homeConfigurations.${hostname}.config
+          )
+        ) (darwinHosts // linuxHosts);
+
       mkChecks = pkgs: {
         herdr =
           let
-            # Every host, not just this system's: the scripts are context-free
-            # strings and the test rewrites store paths, so foreign hosts are
-            # exercised too (there is no CI to build Linux checks on Linux).
-            hosts = darwinHosts // linuxHosts;
             fixtures = pkgs.writeText "herdr-fixtures.json" (
               builtins.toJSON (
-                lib.mapAttrs (
-                  hostname: host:
-                  let
-                    home =
-                      if lib.hasSuffix "darwin" host.system then
-                        self.darwinConfigurations.${hostname}.config.home-manager.users.${host.username}
-                      else
-                        self.homeConfigurations.${hostname}.config;
-                  in
-                  {
+                mapHomes (
+                  _: home: {
                     # Test the generated shell with mocked external commands,
                     # without building Herd.
                     script = builtins.unsafeDiscardStringContext home.home.activation.herdrIntegrations.data;
                   }
-                ) hosts
+                )
               )
             );
           in
@@ -310,6 +313,41 @@
               nvim --headless -u NONE -i NONE -c 'luafile ${./tests/nvim-yazi.lua}'
               touch $out
             '';
+        pi-config =
+          let
+            agentDir = ".pi/agent/agents/";
+            # Read generated contents at eval time, without building any host.
+            fixtures = pkgs.writeText "pi-config-fixtures.json" (
+              builtins.unsafeDiscardStringContext (
+                builtins.toJSON (
+                  mapHomes (
+                    host: home:
+                    let
+                      inherit (home.home) file;
+                    in
+                    {
+                      darwin = lib.hasSuffix "darwin" host.system;
+                      settings = file.".pi/agent/settings.json".source.value;
+                      agents = lib.mapAttrs' (
+                        path: agent: lib.nameValuePair (lib.removePrefix agentDir path) agent.source.text
+                      ) (lib.filterAttrs (path: _: lib.hasPrefix agentDir path) file);
+                      ponytailLink = home.xdg.configFile."ponytail/config.json".source.buildCommand or null;
+                      billionLink =
+                        home.xdg.configFile."billion-context/billion-context.json".source.buildCommand or null;
+                      service = home.launchd.agents.billion-context or null;
+                      attach = file.".pi/agent/extensions/billion-context-attach.ts".text or null;
+                      install = home.home.activation.installBillionContext.data or null;
+                    }
+                  )
+                )
+              )
+            );
+          in
+          pkgs.runCommand "check-pi-config" { } ''
+            ${pkgs.python3}/bin/python3 ${./tests/pi-config.py} ${fixtures} \
+              ${./config/pi/ponytail.json} ${./config/pi/billion-context.json}
+            touch $out
+          '';
         pi-installer = pkgs.runCommand "check-pi-installer" { } ''
           ${pkgs.python3}/bin/python3 ${./tests/pi-installer.py} \
             ${pkgs.nodejs_26}/bin/node ${./config/pi/run-installer.cjs} ${pkgs.bash}/bin/bash

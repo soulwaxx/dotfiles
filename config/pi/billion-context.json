@@ -1,0 +1,32 @@
+{
+  "pi": {
+    "inline": false,
+    "subagents": false,
+    "commands": ["acp", "acp-cache"]
+  },
+  "autoModeForge": { "enabled": false },
+  "guardrails": {
+    "bashTimeout": 0,
+    "maxOutputBytes": 0,
+    "repetition": true
+  },
+  "cacheKeepalive": {
+    "enabled": true,
+    "maxDurationMs": 7200000
+  },
+  "compress": {
+    "ccr": { "enabled": true }
+  },
+  "persist": { "enabled": true },
+  "storage": {
+    "unified": "sqlite",
+    "jsonWriter": "off",
+    "archiveAfterDays": 0
+  },
+  "sessions": {
+    "gc": { "enabled": false }
+  },
+  "autoUpdate": true,
+  "advisoryCheck": true,
+  "autoRestartOnUpdate": false
+}

@@ -207,7 +207,7 @@ in
           description: Work in the configured Obsidian vault to find, explain, create, and maintain OKF wiki pages when asked.
           tools: read, grep, find, bash, edit, write, ext:obsidian-second-brain
           disallowed_tools: web_enable
-          exclude_extensions: builtin:mcp
+          exclude_extensions: builtin:mcp, pi-extension
           model: ${config.dotfiles.pi.subagentModels.scout}
           thinking: medium
           ---
