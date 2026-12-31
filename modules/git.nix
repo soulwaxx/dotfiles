@@ -1,7 +1,23 @@
-{ config, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   theme = config.dotfiles.theme.current;
   p = theme.palette;
+  # Refuse to commit without a configured identity instead of guessing
+  # user@hostname. This must be system-level: under a temporary HOME (agents,
+  # tests) Git reads neither ~/.config/git/config nor the identity it includes.
+  # GIT_CONFIG_SYSTEM replaces the built-in system file, so include that one.
+  systemConfig = pkgs.writeText "gitconfig" ''
+    [include]
+      path = ${
+        if pkgs.stdenv.hostPlatform.isDarwin then "${pkgs.git}/etc/gitconfig" else "/etc/gitconfig"
+      }
+    [user]
+      useConfigOnly = true
+  '';
 in
 {
   programs.delta = {
@@ -45,6 +61,14 @@ in
 
   programs.git = {
     enable = true;
+    package = pkgs.symlinkJoin {
+      pname = "git-config-only";
+      inherit (pkgs.git) version;
+      paths = [ pkgs.git ];
+      nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+      postBuild = "wrapProgram $out/bin/git --set-default GIT_CONFIG_SYSTEM ${systemConfig}";
+      meta.mainProgram = "git";
+    };
     settings = {
       init.defaultBranch = "main";
       pull.rebase = true;

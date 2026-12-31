@@ -294,6 +294,20 @@
               ${pkgs.python3}/bin/python3 ${./tests/herdr.py} ${fixtures} ${pkgs.bash}/bin/bash
               touch $out
             '';
+        git-functions =
+          pkgs.runCommand "check-git-functions"
+            {
+              nativeBuildInputs = [
+                pkgs.git
+                pkgs.zsh
+                pkgs.fzf
+                pkgs.gawk
+              ];
+            }
+            ''
+              zsh -f ${./tests/git-functions.zsh} ${./modules/zsh/git-functions.zsh}
+              touch $out
+            '';
         yazi =
           pkgs.runCommand "check-yazi"
             {
@@ -329,9 +343,10 @@
                       darwin = lib.hasSuffix "darwin" host.system;
                       settings = file.".pi/agent/settings.json".source.value;
                       agents = lib.mapAttrs' (
-                        path: agent: lib.nameValuePair (lib.removePrefix agentDir path) agent.source.text
+                        path: agent:
+                        lib.nameValuePair (lib.removePrefix agentDir path) (agent.source.text or agent.source.buildCommand)
                       ) (lib.filterAttrs (path: _: lib.hasPrefix agentDir path) file);
-                      ponytailLink = home.xdg.configFile."ponytail/config.json".source.buildCommand or null;
+                      wikiExtension = file.".pi/agent/extensions/wiki-vault.ts".text or null;
                       billionLink =
                         home.xdg.configFile."billion-context/billion-context.json".source.buildCommand or null;
                       service = home.launchd.agents.billion-context or null;
@@ -345,7 +360,7 @@
           in
           pkgs.runCommand "check-pi-config" { } ''
             ${pkgs.python3}/bin/python3 ${./tests/pi-config.py} ${fixtures} \
-              ${./config/pi/ponytail.json} ${./config/pi/billion-context.json}
+              ${./config/pi/billion-context.json} ${./config/pi/permission-system.json}
             touch $out
           '';
         pi-installer = pkgs.runCommand "check-pi-installer" { } ''

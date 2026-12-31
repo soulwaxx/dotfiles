@@ -30,17 +30,7 @@ let
         features = {
           guard = true;
           retrievalRefresh = true;
-          # Prompt-time BM25 recall (package default: off). Adds up to
-          # tokenBudget tokens per prompt, and only while the index is current.
-          autoRecall = {
-            enabled = true;
-            maxResults = 3;
-            tokenBudget = 800;
-            # Hybrid recall reads chunks.json only when it fits the 3 s deadline
-            # (~60 MB); this vault's cache is ~130 MB, so it would always fall
-            # back to BM25. Off until the package has a faster vector store.
-            hybrid = false;
-          };
+          autoRecall.enabled = false;
           # Local semantic search through the launchd Ollama service
           # (homebrew-packages.nix): wiki_search/CLI search use hybrid (BM25 +
           # embeddings) by default while the model identity verifies, else BM25
@@ -192,29 +182,46 @@ in
       '';
     })
 
-    # Shadows the package's pi `wiki-vault` agent (global agents outrank
-    # package agents) only to pin its model and thinking; the package file
-    # sets neither, so it would inherit the parent session's model. The
-    # frontmatter and body are copied from the package's
-    # agents/pi/wiki-vault.md (4.1.0); resync them after package updates.
-    # `disallowed_tools` and `exclude_extensions` are local: see readOnlyTools
-    # and mkPiAgent in pi.nix.
+    # pi-subagents replaces same-name agents rather than merging frontmatter.
+    # Refresh the global override before package discovery. Home Manager owns
+    # the link so removing this module also stops advertising the override.
     (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-      home.file.".pi/agent/agents/wiki-vault.md" = {
-        source = pkgs.writeText "pi-agent-wiki-vault.md" ''
-          ---
-          name: wiki-vault
-          description: Work in the configured Obsidian vault to find, explain, create, and maintain OKF wiki pages when asked.
-          tools: read, grep, find, bash, edit, write, ext:obsidian-second-brain
-          disallowed_tools: web_enable
-          exclude_extensions: builtin:mcp, pi-extension
-          model: ${config.dotfiles.pi.subagentModels.scout}
-          thinking: medium
-          ---
+      home.file.".pi/agent/agents/wiki-vault.md".source =
+        config.lib.file.mkOutOfStoreSymlink "${homeDir}/.pi/agent/wiki-vault.generated.md";
+      home.file.".pi/agent/extensions/wiki-vault.ts".text = ''
+        import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+        import { join } from "node:path";
+        import { getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent";
 
-          ${builtins.readFile ../config/pi/agents/wiki-vault.md}'';
-        force = true;
-      };
+        export default function () {
+          const dir = getAgentDir();
+          const source = join(dir, "npm/node_modules/@soulwaxx/obsidian-second-brain/agents/pi/wiki-vault.md");
+          const target = join(dir, "wiki-vault.generated.md");
+          let content = "---\nenabled: false\n---\n";
+          try {
+            const { frontmatter, body } = parseFrontmatter(readFileSync(source, "utf8"));
+            // Without an ext: selector pi-subagents exposes every extension tool.
+            if (!body || !String(frontmatter.tools).split(/[,\s]+/).includes("ext:obsidian-second-brain")) {
+              throw new Error("missing prompt or wiki tool allowlist");
+            }
+            const agent = {
+              ...frontmatter,
+              name: "wiki-vault",
+              model: ${builtins.toJSON config.dotfiles.pi.subagentModels.scout},
+              thinking: "medium",
+              disallowed_tools: "web_enable",
+              exclude_extensions: "builtin:mcp, pi-background",
+            };
+            content = "---\n" + JSON.stringify(agent) + "\n---\n\n" + body + "\n";
+          } catch (error) {
+            console.warn("Disabling wiki-vault:", error);
+          }
+          if (existsSync(target) && readFileSync(target, "utf8") === content) return;
+          const temp = target + "." + process.pid;
+          writeFileSync(temp, content);
+          renameSync(temp, target);
+        }
+      '';
     })
 
     (lib.mkIf (cfg.vaultPath != null) {

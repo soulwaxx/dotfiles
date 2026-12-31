@@ -25,7 +25,7 @@ function fixture() {
 	write(join(agentDir, "claude-plugins/config.json"), JSON.stringify({
 		pluginsDir: join(links, "plugins"),
 		models: { opus: "anthropic/claude-opus-5-6" },
-		tools: { Grep: "grep, ext:pi-fff/grep", WebFetch: webTools },
+		tools: { Grep: "grep", Glob: "find", WebFetch: webTools },
 		deniedTools: { WebFetch: "fetch_content" },
 	}));
 	mkdirSync(join(links, "plugins"), { recursive: true });
@@ -35,7 +35,7 @@ function fixture() {
 	write(join(plugin, "skills/manual/SKILL.md"), skill("manual", "Run python3 ${CLAUDE_SKILL_DIR}/scripts/check.py for $ARGUMENTS."));
 	write(join(plugin, "skills/manual/references/notes.md"), "Root: ${CLAUDE_PLUGIN_ROOT}; dir: $CLAUDE_SKILL_DIR.");
 	write(join(plugin, "agents/reviewer.md"), "Team reviewer body.\n");
-	write(join(plugin, "agents/reader.md"), "---\nname: reader\ndescription: Read.\ntools: Read, Grep, WebFetch, mcp__notion__notion-fetch\nmodel: sonnet[1m]\n---\nRead.\n");
+	write(join(plugin, "agents/reader.md"), "---\nname: reader\ndescription: Read.\ntools: Read, Grep, Glob, WebFetch, mcp__notion__notion-fetch\nmodel: sonnet[1m]\n---\nRead.\n");
 	write(join(plugin, "agents/shell.md"), "---\nname: shell\ndescription: Shell.\ntools: Read, Bash\nmaxTurns: 5\n---\nRun.\n");
 	write(join(plugin, "agents/escape.md"), "---\nname: ../escape\ndescription: Escape.\n---\nNo.\n");
 	write(join(plugin, "agents/writer.md"), [
@@ -119,7 +119,7 @@ test("translates Claude Code agent frontmatter for pi-subagents", () => {
 		'disallowed_tools: "Edit, NotebookEdit, fetch_content, mcp__notion__notion_create_pages, mcp__incident_io__alert_list, mcp__jira__create"',
 		"prompt_mode: replace",
 		"skills: false",
-		"exclude_extensions: pi-extension",
+		"exclude_extensions: pi-background",
 		"---",
 		`First read ${join(agentDir, "AGENTS.md")} and every AGENTS.md that applies to your working directory.`,
 		"",
@@ -134,7 +134,7 @@ test("expands Claude Code tool names into pi-subagents selectors", () => {
 	const { agentDir } = fixture();
 	sync(agentDir);
 	const { fields } = parseFrontmatter(readFileSync(generated(agentDir, "reader"), "utf8"));
-	assert.equal(fields.get("tools"), `Read, grep, ext:pi-fff/grep, ${webTools}, mcp__notion__notion_fetch`);
+	assert.equal(fields.get("tools"), `Read, grep, find, ${webTools}, mcp__notion__notion_fetch`);
 	assert.equal(fields.get("model"), "sonnet");
 	assert.equal(fields.get("disallowed_tools"), undefined);
 	const shell = parseFrontmatter(readFileSync(generated(agentDir, "shell"), "utf8")).fields;

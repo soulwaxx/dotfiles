@@ -10,11 +10,9 @@
     "maxOutputBytes": 0,
     "repetition": true
   },
-  "cacheKeepalive": {
-    "enabled": true,
-    "maxDurationMs": 7200000
-  },
+  "cacheKeepalive": { "enabled": false },
   "compress": {
+    "promptPack": "lean",
     "ccr": { "enabled": true }
   },
   "persist": { "enabled": true },

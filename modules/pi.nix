@@ -90,10 +90,7 @@ let
   # @tintinweb/pi-subagents agent definitions. `prompt_mode: replace` gives each
   # child a fresh prompt without AGENTS.md, so the body starts by reading them.
   # `exclude_extensions` stops each child from starting its own mcp.json servers,
-  # whose tools the `ext:` allowlist below would hide anyway. Only the worker
-  # keeps Ponytail's prompt. Its nested pi-extension/package.json stops
-  # pi-subagents discovering the outer package name, leaving the directory
-  # name as the only match. Recheck if the upstream entry point changes.
+  # whose tools the `ext:` allowlist below would hide anyway.
   mkPiAgent =
     name: prompt: frontmatter:
     pkgs.writeText "pi-agent-${name}.md" ''
@@ -102,7 +99,7 @@ let
       ${lib.trim frontmatter}
       prompt_mode: replace
       skills: false
-      exclude_extensions: builtin:mcp${lib.optionalString (name != "worker") ", pi-extension"}
+      exclude_extensions: builtin:mcp, pi-background
       ---
       First read ${config.home.homeDirectory}/.pi/agent/AGENTS.md and every AGENTS.md that applies to your working directory.
 
@@ -110,15 +107,14 @@ let
     '';
 
   # `tools:` narrows built-ins only; any `ext:` entry turns extension tools into
-  # an allowlist, keeping codemode/MCP and todo tools out of children.
-  # pi-fff overrides the built-in grep and find; they must stay listed as
-  # built-ins too, because unlisted built-in names are excluded from the child.
+  # an allowlist. For offline agents name the permission extension, which
+  # registers no tools. Exclude pi-background itself: it replaces built-in bash.
   # Web tools are deferred (config/pi/web-search.json), so children need the
   # direct web_enable loader to activate them. pi-web-access re-adds that loader
   # in before_agent_start, after pi-subagents narrows the active set, so agents
   # without web tools would see it (uncallable) on turn 1. `disallowed_tools`
   # removes it from the child's registry, where the loader cannot re-add it.
-  readOnlyTools = "read, bash, grep, find, ls, ext:pi-fff/grep, ext:pi-fff/find";
+  readOnlyTools = "read, bash, grep, find, ls";
   webTools = "ext:pi-web-access/web_enable, ext:pi-web-access/web_search, ext:pi-web-access/fetch_content, ext:pi-web-access/get_search_content";
 
   # Default agents are disabled in config/pi/subagents.json.
@@ -129,7 +125,9 @@ let
         lib.concatStringsSep "\n" (
           [
             "description: ${agent.description}"
-            "tools: ${readOnlyTools}${lib.optionalString agent.write ", edit, write"}${lib.optionalString agent.web ", ${webTools}"}"
+            "tools: ${readOnlyTools}${lib.optionalString agent.write ", edit, write"}, ${
+              if agent.web then webTools else "ext:pi-permission-system"
+            }"
           ]
           ++ lib.optional (!agent.web) "disallowed_tools: web_enable"
           ++ [
@@ -145,22 +143,16 @@ let
   piPackages = [
     "npm:@gotgenes/pi-permission-system"
     "npm:@gotgenes/pi-anthropic-auth"
+    "npm:pi-background"
     "npm:pi-web-access"
     "npm:pi-powerline-footer"
-    "npm:@ff-labs/pi-fff"
     # workflowsEnabled is false (config/pi/subagents.json), so its
     # workflow-authoring skill would only add an unusable system-prompt entry.
     {
       source = "npm:@tintinweb/pi-subagents";
       skills = [ ];
     }
-    "npm:@juicesharp/rpiv-todo"
     "npm:@soulwaxx/pi-skill-autocomplete"
-    # Extension only: its skills would add system-prompt entries.
-    {
-      source = "npm:@dietrichgebert/ponytail";
-      skills = [ ];
-    }
   ]
   ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
     "npm:@soulwaxx/obsidian-second-brain"
@@ -189,6 +181,8 @@ let
     theme = theme.name;
     defaultTools = [
       "+codemode"
+      "+grep"
+      "+find"
     ];
     codemode.mode = "on";
     # Local models are unused; drop the /llama command and llama.cpp provider.
@@ -245,17 +239,6 @@ let
     builtins.filter (lib.hasPrefix "npm:") piPackageSources
   );
   piAllowedPackagesFile = jsonFormat.generate "pi-allowed-packages.json" piPackageNames;
-
-  # Static options live in config/pi/pi-fff.json. Database paths are added per
-  # host: pi-fff does not expand ~ in them, and its automatic defaults would
-  # reuse existing Neovim FFF databases.
-  piFffFile = jsonFormat.generate "pi-fff.json" (
-    lib.importJSON ../config/pi/pi-fff.json
-    // {
-      frecencyDbPath = "${config.home.homeDirectory}/.pi/agent/fff/frecency";
-      historyDbPath = "${config.home.homeDirectory}/.pi/agent/fff/history";
-    }
-  );
 
   piSettingsFile = jsonFormat.generate "pi-settings.json" piSettings;
   piMcpFile = jsonFormat.generate "pi-mcp.json" piMcp;
@@ -377,10 +360,6 @@ in
         source = piMcpFile;
         force = true;
       };
-      ".pi/agent/pi-fff.json" = {
-        source = piFffFile;
-        force = true;
-      };
       ".pi/agent/themes/${theme.name}.json" = {
         source = piThemeFile;
         force = true;
@@ -402,6 +381,9 @@ in
       # @tintinweb/pi-subagents reads global settings from ~/.pi/agent/subagents.json.
       ".pi/agent/subagents.json".source =
         config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/subagents.json";
+
+      ".pi/agent/APPEND_SYSTEM.md".source =
+        config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/APPEND_SYSTEM.md";
 
       # Shared global instructions and skills — harness-agnostic prose owned by
       # config/shared and symlinked into both harnesses as a context/memory file:
@@ -454,8 +436,8 @@ in
         models = config.dotfiles.claudePlugins.modelAliases;
         # Claude Code tool names whose pi tools need the selectors above.
         tools = {
-          Grep = "grep, ext:pi-fff/grep";
-          Glob = "find, ext:pi-fff/find";
+          Grep = "grep";
+          Glob = "find";
           WebFetch = webTools;
           WebSearch = webTools;
         };
@@ -472,14 +454,6 @@ in
   xdg.configFile = {
     "pi/web-search.json".source =
       config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/web-search.json";
-
-    # rpiv-todo uses XDG_CONFIG_HOME, falling back to ~/.config.
-    "rpiv-todo/config.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/rpiv-todo.json";
-
-    # ponytail uses XDG_CONFIG_HOME, falling back to ~/.config.
-    "ponytail/config.json".source =
-      config.lib.file.mkOutOfStoreSymlink "${dotfiles}/config/pi/ponytail.json";
   }
   // lib.optionalAttrs config.dotfiles.pi.billionContext.enable {
     "billion-context/billion-context.json".source =

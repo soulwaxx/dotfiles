@@ -1,18 +1,7 @@
 #!/usr/bin/env zsh
-# ============================================================================
-# GIT WORKFLOW FUNCTIONS
-# ============================================================================
-# Professional git workflow functions for commit management, rebasing,
-# conflict resolution, and branch operations.
-# ============================================================================
+# Git workflow helpers, sourced by interactive zsh.
 
-# ============================================================================
-# HELPER FUNCTIONS
-# ============================================================================
-
-# Color helpers. The terminal check runs per call, so redirected output stays
-# plain; zsh prompt escapes avoid forking tput at shell startup.
-# _git_styled <fd> <prompt-style> <line-ending> <text...>
+# Check the terminal per call so pipes and command substitutions stay plain.
 _git_styled() {
     local fd=$1 style=$2 ending=$3
     shift 3
@@ -30,358 +19,211 @@ _git_warn() { _git_styled 1 '%F{3}' '\n' "$*"; }
 _git_error() { _git_styled 2 '%F{1}' '\n' "$*"; }
 _git_prompt() { _git_styled 1 '%B' '' "$*"; }
 
-# Require fzf for interactive helpers
-_git_require_fzf() {
-    if ! command -v fzf &> /dev/null; then
-        _git_error "Error: fzf not installed"
+_git_confirm() {
+    local response
+    _git_prompt "$1"
+    if ! IFS= read -r response || [[ ${response:l} != y ]]; then
+        _git_warn 'Cancelled.'
         return 1
     fi
-    return 0
 }
 
-# Require a git repository
 _git_require_repo() {
-    if ! git rev-parse --is-inside-work-tree &>/dev/null; then
-        _git_error "Error: not a git repository"
+    # Bare repositories can still manage worktrees and inspect history.
+    if ! git rev-parse --git-dir &>/dev/null; then
+        _git_error 'Error: not a Git repository'
         return 1
     fi
-    return 0
 }
 
-# Helper function to detect the default base branch
-_git_get_base_branch() {
-    local specified_branch="$1"
-
-    # If user specified a branch, use it
-    if [[ -n "$specified_branch" ]]; then
-        if git rev-parse --verify "$specified_branch" &>/dev/null; then
-            echo "$specified_branch"
-            return 0
-        else
-            _git_error "Error: Branch '$specified_branch' does not exist"
-            return 1
-        fi
+_git_require_fzf() {
+    _git_require_repo || return 1
+    if ! command -v fzf &>/dev/null; then
+        _git_error 'Error: fzf not installed'
+        return 1
     fi
-
-    local current_branch
-    current_branch=$(git branch --show-current)
-
-    # Try to get default branch from remote
-    local default_branch
-    default_branch=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-
-    # If we're on the default branch, use the remote tracking branch instead
-    if [[ -n "$default_branch" && "$current_branch" == "$default_branch" ]]; then
-        if git rev-parse --verify "origin/$default_branch" &>/dev/null; then
-            echo "origin/$default_branch"
-            return 0
-        fi
-    fi
-
-    # If default branch exists locally and we're not on it, use it
-    if [[ -n "$default_branch" ]] && git rev-parse --verify "$default_branch" &>/dev/null; then
-        echo "$default_branch"
-        return 0
-    fi
-
-    # Fallback: check common branch names, prefer remote tracking branches if on that branch
-    for branch in main master develop development; do
-        if [[ "$current_branch" == "$branch" ]] && git rev-parse --verify "origin/$branch" &>/dev/null; then
-            echo "origin/$branch"
-            return 0
-        elif git rev-parse --verify "$branch" &>/dev/null; then
-            echo "$branch"
-            return 0
-        fi
-    done
-
-    _git_error "Error: Could not determine base branch"
-    return 1
 }
 
 _git_current_branch() {
+    _git_require_repo || return 1
     local branch
-    branch=$(git branch --show-current)
-    if [[ -z "$branch" ]]; then
-        _git_error "Error: detached HEAD (no current branch)"
+    branch=$(git branch --show-current) || return 1
+    if [[ -z $branch ]]; then
+        _git_error 'Error: detached HEAD (no current branch)'
         return 1
     fi
-    echo "$branch"
+    print -r -- "$branch"
 }
 
-# True when HEAD is already contained in its upstream (i.e. nothing local to rewrite).
-_git_head_is_published() {
-    local upstream
-    upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || return 1
-    git merge-base --is-ancestor HEAD "$upstream" 2>/dev/null
-}
-
-_git_github_repo_for_remote() {
-    local remote="$1" remote_url repo
-    remote_url=$(git remote get-url --push "$remote" 2>/dev/null) || return 1
-
-    case "$remote_url" in
-        git@github.com:*|git://github.com/*)
-            repo="${remote_url#*github.com[:/]}"
-            ;;
-        ssh://git@github.com/*|https://github.com/*|http://github.com/*)
-            repo="${remote_url#*github.com/}"
-            ;;
-        *) return 1 ;;
-    esac
-    repo="${repo%.git}"
-    [[ "$repo" == */* ]] || return 1
-    print -r -- "$repo"
-}
-
-_git_require_not_protected_branch() {
-    local branch="${1:-}" remote="${2:-}" repo protected api_branch
-    if [[ -z "$branch" ]]; then
-        branch=$(_git_current_branch) || return 1
-    fi
-
-    # Check even when local commits are ahead: a force push can still rewrite
-    # the target remote branch. For an explicit remote, resolve its push URL
-    # instead of asking gh to infer the repository from the current checkout.
-    if ! command -v gh &>/dev/null; then
-        return 0
-    fi
-    if [[ -n "$remote" ]]; then
-        repo=$(_git_github_repo_for_remote "$remote") || return 0
-    else
-        repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) || return 0
-    fi
-    [[ -n "$repo" ]] || return 0
-
-    # GitHub's branch path parameter treats slashes as path separators.
-    api_branch="${branch//\//%2F}"
-    protected=$(gh api "repos/${repo}/branches/${api_branch}" --jq '.protected' 2>/dev/null)
-    if [[ "$protected" == "true" ]]; then
-        _git_error "Error: refusing to rewrite protected branch '$branch' (protected on GitHub)"
-        return 1
-    fi
-}
-
-_git_confirm_if_published() {
-    local rewrite_range="$1" upstream commit
-    upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || return 0
-
-    # A branch may have an unpushed tip atop published commits. Check every
-    # commit this operation will rewrite, rather than treating that tip as a
-    # blanket exemption from confirmation.
-    local commits
-    commits=$(git rev-list "$rewrite_range") || return 1
-    for commit in ${(f)commits}; do
-        [[ -z "$commit" ]] && continue
-        if git merge-base --is-ancestor "$commit" "$upstream" 2>/dev/null; then
-            _git_warn "The rewrite range includes published history ($upstream)."
-            _git_prompt "Type 'rewrite' to continue rewriting published history: "
-            local response
-            read -r response
-            [[ "$response" == "rewrite" ]] || { _git_warn "Cancelled."; return 1; }
-            return 0
-        fi
-    done
-}
-
-_git_require_safe_rewrite() {
-    local rewrite_range="$1"
-    _git_confirm_if_published "$rewrite_range" || return 1
-}
-
-_git_last_commit_rewrite_range() {
-    if git rev-parse --verify 'HEAD^' &>/dev/null; then
-        echo "HEAD^..HEAD"
-    else
-        echo "HEAD"
-    fi
-}
-
-_git_confirm() {
-    local _reply
-    _git_prompt "$1"
-    read -r _reply
-    [[ "$_reply" =~ ^[Yy]$ ]]
-}
-
-# ============================================================================
-# BRANCH MANAGEMENT
-# ============================================================================
-
-# Interactive branch deletion with fzf
-git-branch-delete() {
-    _git_require_repo || return 1
-    _git_require_fzf || return 1
-
-    local delete_flag="-d"
-    if [[ "${1:-}" == "-f" || "${1:-}" == "--force" ]]; then
-        delete_flag="-D"
-    fi
-
-    local current_branch
-    current_branch=$(_git_current_branch) || return 1
-    local branches
-    branches=$(git for-each-ref --format='%(refname:short)' refs/heads | grep -v "^${current_branch}$")
-
-    if [[ -z "$branches" ]]; then
-        _git_warn "No other local branches to delete."
-        return 0
-    fi
-
-    local selection
-    selection=$(echo "$branches" | fzf --multi --preview="git log {} --")
-    [[ -z "$selection" ]] && return 0
-
-    echo "$selection" | while read -r branch; do
-        git branch "$delete_flag" "$branch" || \
-            _git_warn "Could not delete '$branch' safely; rerun 'git-branch-delete --force' if you intend to discard it."
-    done
-}
-
-# Clean up local branches that were deleted on remote
-git-prune-local() {
-    _git_require_repo || return 1
-    _git_info "Fetching and pruning remote references..."
-    if ! git fetch --prune; then
-        _git_error "Failed to fetch and prune remote references."
-        return 1
-    fi
-
-    printf "\n"
-    _git_header "Finding local branches that have been deleted on remote..."
-
-    # Use plumbing rather than `git branch -vv`: its leading current-branch
-    # and worktree markers are presentation details, not branch names.
-    local gone_output
-    if ! gone_output=$(git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads); then
-        _git_error "Failed to inspect local branches."
-        return 1
-    fi
-    local -a gone_branches
-    local branch tracking
-    while IFS=' ' read -r branch tracking; do
-        [[ "$tracking" == "[gone]" ]] && gone_branches+=("$branch")
-    done <<< "$gone_output"
-
-    if (( ${#gone_branches[@]} == 0 )); then
-        _git_success "No local branches to delete - all clean!"
-        return 0
-    fi
-
-    _git_warn "The following branches will be deleted:"
-    printf "%s\n" "${gone_branches[@]}"
-
-    # Ask for confirmation
-    printf "\n"
-    if _git_confirm "Delete these branches? (y/N): "; then
-        local failed=0
-        for branch in "${gone_branches[@]}"; do
-            if git branch -D "$branch"; then
-                _git_success "Deleted: $branch"
-            else
-                _git_error "Could not delete '$branch'."
-                failed=1
-            fi
-        done
-        printf "\n"
-        if (( failed )); then
-            _git_warn "Cleanup incomplete."
+# Review the fetched branch; for local history operations keep preferring
+# the local base unless we're on it. Never fetch as a side effect.
+_git_get_base_branch() {
+    local specified=${1:-} mode=${2:-local} current default branch fallback=''
+    if [[ -n $specified ]]; then
+        if [[ $specified == -* ]] || ! git rev-parse --verify --quiet --end-of-options "$specified^{commit}" >/dev/null; then
+            _git_error "Error: invalid base commit '$specified'"
             return 1
         fi
-        _git_success "Cleanup complete!"
-    else
-        _git_warn "Cancelled - no branches deleted."
+        print -r -- "$specified"
+        return
+    fi
+
+    current=$(git branch --show-current) || return 1
+    default=$(git symbolic-ref --quiet refs/remotes/origin/HEAD) || default=''
+    default=${default#refs/remotes/origin/}
+    for branch in $default main master develop development; do
+        if [[ -z $fallback ]] && git show-ref --verify --quiet "refs/heads/$branch"; then
+            fallback="refs/heads/$branch"
+            if [[ $mode == local && $current != "$branch" ]]; then
+                break
+            fi
+        fi
+        if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            print -r -- "refs/remotes/origin/$branch"
+            return
+        fi
+        if [[ $mode == local && -n $fallback ]]; then
+            break
+        fi
+    done
+    if [[ -n $fallback ]]; then
+        print -r -- "$fallback"
+        return
+    fi
+    _git_error 'Error: could not determine base branch'
+    return 1
+}
+
+# Count the same range with and without upstream history. A local tip can
+# hide published commits deeper in the range. Avoid a Git process per commit.
+_git_confirm_if_published() {
+    local range=$1 upstream total unpublished response
+    upstream=$(git rev-parse --symbolic-full-name '@{u}' 2>/dev/null) || return 0
+    total=$(git rev-list --count "$range" --) || return 1
+    unpublished=$(git rev-list --count "$range" --not "$upstream" --) || return 1
+    if [[ $total != "$unpublished" ]]; then
+        _git_warn "The rewrite range includes published history ($upstream)."
+        _git_prompt "Type 'rewrite' to continue rewriting published history: "
+        if ! IFS= read -r response || [[ $response != rewrite ]]; then
+            _git_warn 'Cancelled.'
+            return 1
+        fi
     fi
 }
 
-# Compare two branches side by side
+# Branch management
+
+git-branch-delete() {
+    _git_require_fzf || return 1
+    local flag=-d branches selection branch failed=0
+    case ${1:-} in
+        -f|--force) flag=-D ;;
+        '') ;;
+        *) _git_error 'Usage: git-branch-delete [--force]'; return 1 ;;
+    esac
+    # Exclude branches checked out in any worktree, without matching names as regexes.
+    branches=$(git for-each-ref --omit-empty --format='%(if)%(worktreepath)%(then)%(else)%(refname:lstrip=2)%(end)' refs/heads) || return 1
+    if [[ -z $branches ]]; then
+        _git_info 'No other local branches to delete.'
+        return 0
+    fi
+    selection=$(print -r -- "$branches" | fzf --multi --preview='git log refs/heads/{} --') || return 1
+    for branch in ${(f)selection}; do
+        git branch "$flag" -- "$branch" || failed=1
+    done
+    return $failed
+}
+
+git-prune-local() {
+    _git_require_repo || return 1
+    _git_info 'Fetching and pruning remote references...'
+    git fetch --all --prune || return 1
+    local refs branch tracking failed=0
+    local -a gone
+    refs=$(LC_ALL=C git for-each-ref --format='%(if)%(worktreepath)%(then)%(else)%(refname:lstrip=2) %(upstream:track)%(end)' refs/heads) || return 1
+    while IFS=' ' read -r branch tracking; do
+        [[ $tracking == '[gone]' ]] && gone+=("$branch")
+    done <<< "$refs"
+    if (( ! $#gone )); then
+        _git_info 'No unused branches with missing upstreams.'
+        return 0
+    fi
+    _git_warn 'These branches have missing upstreams:'
+    printf '%s\n' "${gone[@]}"
+    _git_confirm 'Delete merged branches only? (y/N): ' || return 1
+    for branch in "${gone[@]}"; do
+        if ! git branch -d -- "$branch"; then
+            _git_warn "Kept '$branch'. Review it before using git-branch-delete --force."
+            failed=1
+        fi
+    done
+    return $failed
+}
+
+# Branch review and history
+
+gdbr() {
+    _git_require_repo || return 1
+    local base
+    base=$(_git_get_base_branch '' remote) || return 1
+    git diff --stat -p "$base...HEAD" --
+}
+
+gdr() {
+    _git_require_repo || return 1
+    local base oid
+    base=$(_git_get_base_branch '' remote) || return 1
+    # A valid ref may contain Ex command separators. Pass only an object ID.
+    oid=$(git rev-parse --verify "$base^{commit}") || return 1
+    nvim -c "DiffviewOpen $oid...HEAD"
+}
+
 git-compare() {
     _git_require_repo || return 1
-    local branch1="${1:-HEAD}"
-    local branch2
-    if [[ -n "${2:-}" ]]; then
-        branch2="$2"
-    else
-        branch2=$(_git_get_base_branch) || return 1
-    fi
-
-    _git_header "Commits in $branch1 but not in $branch2:"
-    git log "$branch2".."$branch1" --oneline --graph --color
-
-    printf "\n"
-    _git_header "═══════════════════════════════════════"
-    printf "\n"
-
-    _git_header "Commits in $branch2 but not in $branch1:"
-    git log "$branch1".."$branch2" --oneline --graph --color
+    local left=${1:-HEAD} right
+    right=$(_git_get_base_branch "${2:-}") || return 1
+    _git_header "Commits in $left but not in $right:"
+    git log --oneline --graph --end-of-options "$right..$left" -- || return 1
+    _git_header "Commits in $right but not in $left:"
+    git log --oneline --graph --end-of-options "$left..$right" --
 }
 
-# ============================================================================
-# HISTORY & VISUALIZATION
-# ============================================================================
-
-# Interactive commit history viewer with fzf
 git-log() {
-    _git_require_repo || return 1
     _git_require_fzf || return 1
-    git log --graph --color=always \
-        --format="%C(auto)%h %s %C(black)%C(bold)%cr" "$@" |
-    fzf --ansi --no-sort --reverse --tiebreak=index \
-        --preview='git show --color=always {1}' \
-        --preview-window='right:60%:wrap' \
-        --bind "ctrl-d:preview-page-down" \
-        --bind "ctrl-u:preview-page-up" \
-        --bind "ctrl-f:preview-down" \
-        --bind "ctrl-b:preview-up" \
-        --bind "ctrl-m:execute:
-                (grep -o '[a-f0-9]\{7\}' | head -1 |
-                xargs -I % sh -c 'git show --color=always % | less -R') << 'FZF-EOF'
-                {}
-FZF-EOF" \
-        --header='CTRL-D/U: page down/up | CTRL-F/B: scroll | CTRL-M: full view | ESC: quit'
+    # Graph prefixes vary in width. Separate the hash from both graph and
+    # subject, and omit connector-only rows from the selectable items.
+    git log --graph --color=always --format='%x09%C(auto)%h%x09%s %C(dim)%cr%Creset' "$@" |
+        awk -F '\t' 'NF >= 3' |
+        fzf --ansi --no-sort --reverse --tiebreak=index --delimiter='\t' \
+            --preview='git show --color=always {2} --' --preview-window='right:60%:wrap' \
+            --bind='ctrl-d:preview-page-down,ctrl-u:preview-page-up,ctrl-f:preview-down,ctrl-b:preview-up' \
+            --bind='enter:execute(git show {2} --)' \
+            --header='CTRL-D/U: page down/up | CTRL-F/B: scroll | Enter: full view | ESC: quit'
 }
 
-# Show clean commit history for current branch
 git-history() {
     _git_require_repo || return 1
-    local base_branch
-    base_branch=$(_git_get_base_branch "$1") || return 1
-
-    _git_header "Commits on current branch (diverged from $base_branch):"
-    printf "\n"
-    git log "$base_branch"..HEAD --oneline --graph --decorate --color
-
-    _git_header "─────────────────────────────────────────"
-    local commit_count
-    commit_count=$(git rev-list --count "$base_branch"..HEAD)
-    _git_info "Total commits: $commit_count"
+    local base count
+    base=$(_git_get_base_branch "${1:-}") || return 1
+    _git_header "Commits on current branch (diverged from $base):"
+    git log --oneline --graph --decorate "$base..HEAD" -- || return 1
+    count=$(git rev-list --count "$base..HEAD" --) || return 1
+    _git_info "Total commits: $count"
 }
 
-# ============================================================================
-# COMMIT OPERATIONS
-# ============================================================================
+# Commit operations
 
-# Quick commit with editor (shows what will be committed first)
 git-commit-verbose() {
     _git_require_repo || return 1
-    _git_header "Files to be committed:"
-    git status --short
-    _git_header "─────────────────────────────────────────"
-    _git_info "Opening editor for commit message..."
-    _git_info "Format:"
-    printf "%s\n" "  Line 1: Subject (50 chars)"
-    printf "%s\n" "  Line 2: BLANK"
-    printf "%s\n" "  Line 3+: Details (wrap at 72 chars)"
-    _git_header "─────────────────────────────────────────"
-    printf "\n"
-    git commit -v "$@"  # -v shows diff in editor
+    _git_header 'Working tree (first column: staged):'
+    git status --short || return 1
+    _git_info 'Commit message: short subject, blank line, then details wrapped at 72 characters.'
+    git commit -v "$@"
 }
 
-# Commit with template pre-filled
 git-commit-template() {
     _git_require_repo || return 1
-    local commit_template
-    commit_template=$(cat <<'EOF'
+    git commit -F - --edit "$@" <<'EOF'
 # Title: Brief summary (50 chars or less)
 
 
@@ -395,493 +237,332 @@ git-commit-template() {
 # -
 
 EOF
-)
-    echo "$commit_template" | git commit -F - --edit "$@"
 }
 
-# Amend last commit (reuse message)
+_git_check_amend() {
+    _git_require_repo || return 1
+    # HEAD^! selects just the tip, including for root and merge commits.
+    _git_confirm_if_published 'HEAD^!'
+}
+
 git-amend() {
-    _git_require_repo || return 1
-    local rewrite_range
-    rewrite_range=$(_git_last_commit_rewrite_range) || return 1
-    _git_require_safe_rewrite "$rewrite_range" || return 1
-    git commit --amend --no-edit "$@" || return 1
-    _git_success "Last commit amended"
+    _git_check_amend || return 1
+    git commit --amend --no-edit "$@"
 }
 
-# Amend last commit with new message
 git-amend-msg() {
-    _git_require_repo || return 1
-    local rewrite_range
-    rewrite_range=$(_git_last_commit_rewrite_range) || return 1
-    _git_require_safe_rewrite "$rewrite_range" || return 1
+    _git_check_amend || return 1
     git commit --amend "$@"
 }
 
-# Amend specific files to last commit
 git-amend-files() {
-    _git_require_repo || return 1
-    if [[ $# -eq 0 ]]; then
-        _git_error "Usage: git-amend-files <file1> [file2] ..."
-        _git_info "Example: git-amend-files src/main.js tests/main.test.js"
+    if (( ! $# )); then
+        _git_error 'Usage: git-amend-files <file1> [file2] ...'
         return 1
     fi
-
-    local rewrite_range
-    rewrite_range=$(_git_last_commit_rewrite_range) || return 1
-    _git_require_safe_rewrite "$rewrite_range" || return 1
-    git add "$@" || return 1
-    git commit --amend --no-edit || return 1
-    _git_success "Files added to last commit: $*"
+    _git_check_amend || return 1
+    git --literal-pathspecs add -- "$@" || return 1
+    git --literal-pathspecs commit --amend --only --no-edit -- "$@"
 }
 
-# ============================================================================
-# SQUASH & REBASE
-# ============================================================================
+# Squash and rebase
 
-# Squash last N commits properly using rebase
+_git_valid_count() {
+    # Never evaluate user text as shell arithmetic or a sequence editor command.
+    if [[ ! $1 =~ '^[1-9][0-9]*$' || ${#1} -gt 9 ]]; then
+        _git_error 'Expected a positive decimal commit count.'
+        return 1
+    fi
+}
+
 git-squash() {
     _git_require_repo || return 1
-    if [[ -z "$1" ]]; then
-        _git_error "Usage: git-squash <number-of-commits> [base-branch]"
-        _git_info "Example: git-squash 3        # Squash last 3 commits"
-        _git_info "         git-squash 5 main   # Squash last 5 commits from main"
+    local count=${1:-} base range total merges
+    local -a start
+    if ! _git_valid_count "$count" || [[ $count == 1 ]]; then
+        _git_error 'Usage: git-squash <number-of-commits (at least 2)> [base-branch]'
         return 1
     fi
-    local num_commits=$1
-    local base_branch=""
-    if [[ -n "$2" ]]; then
-        base_branch=$(_git_get_base_branch "$2") || return 1
+    base=HEAD
+    if [[ -n ${2:-} ]]; then
+        base=$(_git_get_base_branch "$2") || return 1
+        base="$base..HEAD"
     fi
-
-    # Verify we have enough commits on the current branch
-    local total_commits
-    if [[ -n "$base_branch" ]]; then
-        total_commits=$(git rev-list --count "${base_branch}..HEAD")
-    else
-        total_commits=$(git rev-list --count HEAD)
-    fi
-
-    if (( total_commits < num_commits )); then
-        _git_error "Error: Only $total_commits commit(s) on branch, cannot squash $num_commits"
+    total=$(git rev-list --count --first-parent "$base" --) || return 1
+    if (( count > total )); then
+        _git_error "Only $total first-parent commits available."
         return 1
     fi
-
-    local total_all rewrite_range
-    total_all=$(git rev-list --count HEAD) || return 1
-    if (( num_commits >= total_all )); then
-        rewrite_range="HEAD"
+    if git rev-parse --verify --quiet "HEAD~$count" >/dev/null; then
+        start=("HEAD~$count")
+        range="HEAD~$count..HEAD"
     else
-        rewrite_range="HEAD~$num_commits..HEAD"
+        start=(--root)
+        range=HEAD
     fi
-    _git_require_safe_rewrite "$rewrite_range" || return 1
-
-    _git_info "Squashing last $num_commits commits..."
-    printf "\n"
-    _git_header "Commits to be squashed:"
-    git log --oneline -n "$num_commits" --color
-
-    printf "\n"
-    if _git_confirm "Continue? (y/N): "; then
-        # Use sed to change 'pick' to 'squash' for commits 2 to N
-        # Use --root when squashing all commits (HEAD~N would be before the root)
-        if (( num_commits >= total_all )); then
-            GIT_SEQUENCE_EDITOR="sed -i.bak '2,${num_commits}s/^pick/squash/'" \
-                git rebase -i --root
-        else
-            GIT_SEQUENCE_EDITOR="sed -i.bak '2,${num_commits}s/^pick/squash/'" \
-                git rebase -i "HEAD~$num_commits"
-        fi
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# Interactive rebase from base branch
-git-rebase-interactive() {
-    _git_require_repo || return 1
-    local base_branch
-    base_branch=$(_git_get_base_branch "$1") || return 1
-    _git_require_safe_rewrite "$base_branch..HEAD" || return 1
-
-    _git_info "Starting interactive rebase from $base_branch..."
-    git rebase -i "$base_branch"
-}
-
-# Rebase with automatic conflict resolution strategy
-git-rebase-with-strategy() {
-    _git_require_repo || return 1
-    local strategy="$1"
-    local base_branch
-    base_branch=$(_git_get_base_branch "$2") || return 1
-
-    if [[ "$strategy" != "ours" && "$strategy" != "theirs" ]]; then
-        _git_error "Usage: git-rebase-with-strategy <ours|theirs> [base-branch]"
-        printf "\n"
-        _git_info "  ours   - Keep the upstream/base side on conflicts"
-        _git_info "  theirs - Keep the rebased branch side on conflicts"
-        printf "\n"
-        _git_info "Example: git-rebase-with-strategy theirs main"
+    merges=$(git rev-list --merges -1 "$range" --) || return 1
+    if [[ -n $merges ]]; then
+        _git_error 'Refusing to flatten merge commits. Use git-rebase-interactive instead.'
         return 1
     fi
-    _git_require_safe_rewrite "$base_branch..HEAD" || return 1
-
-    _git_info "Rebasing onto $base_branch with strategy: $strategy"
-    if _git_confirm "Continue? (y/N): "; then
-        if [[ "$strategy" == "ours" ]]; then
-            git rebase -X ours "$base_branch"
-        else
-            git rebase -X theirs "$base_branch"
-        fi
-    else
-        _git_warn "Cancelled."
-    fi
+    _git_confirm_if_published "$range" || return 1
+    _git_header 'Commits to be squashed:'
+    git log --oneline "$range" -- || return 1
+    _git_confirm 'Continue? (y/N): ' || return 1
+    # Match commands, not line numbers. Disable automatic fixup reordering.
+    GIT_SEQUENCE_EDITOR="sed -i.bak '1!s/^pick /squash /'" \
+        git -c rebase.abbreviateCommands=false rebase -i --no-autosquash "${start[@]}"
 }
 
-# ============================================================================
-# FIXUP & AUTOSQUASH
-# ============================================================================
-
-# Create fixup commit for a specific commit
-git-fixup() {
+_git_rebase() {
     _git_require_repo || return 1
-    if [[ -z "$1" ]]; then
-        # Interactive selection with fzf
-        _git_require_fzf || return 1
-        _git_header "Select commit to fixup:"
-        local commit
-        commit=$(git log --oneline -n 30 | fzf --preview='git show --color=always {1}' | awk '{print $1}')
-        [[ -z "$commit" ]] && return 1
-    else
-        local commit="$1"
-        shift
-    fi
-
-    git commit --fixup="$commit" "$@" || return 1
-    printf "\n"
-    _git_success "Fixup commit created for $commit"
-    _git_info "To autosquash, run: git-autosquash"
-}
-
-# Auto-squash fixup commits
-git-autosquash() {
-    _git_require_repo || return 1
-    local base_branch
-    base_branch=$(_git_get_base_branch "$1") || return 1
-    _git_require_safe_rewrite "$base_branch..HEAD" || return 1
-
-    _git_info "Auto-squashing fixup commits from $base_branch..."
-    if _git_confirm "Continue? (y/N): "; then
-        git rebase -i --autosquash "$base_branch"
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# ============================================================================
-# UNDO & RESET
-# ============================================================================
-
-# Undo last commit and discard changes
-git-undo-hard() {
-    _git_require_repo || return 1
-    local num_commits="${1:-1}"
-    _git_require_safe_rewrite "HEAD~$num_commits..HEAD" || return 1
-
-    _git_warn "WARNING: This will PERMANENTLY DELETE the last $num_commits commit(s) and all changes!"
-    git log --oneline -n "$num_commits" --color
-
-    printf "\n"
-    _git_prompt "Are you ABSOLUTELY sure? Type 'yes' to confirm: "
-    read -r response
-
-    if [[ "$response" == "yes" ]]; then
-        git reset --hard "HEAD~$num_commits" || return 1
-        printf "\n"
-        _git_success "Commit(s) and changes permanently removed."
-        git status
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# Undo last commit but keep changes staged
-git-undo-soft() {
-    _git_require_repo || return 1
-    local num_commits="${1:-1}"
-    _git_require_safe_rewrite "HEAD~$num_commits..HEAD" || return 1
-
-    _git_info "Undoing last $num_commits commit(s) but keeping changes staged..."
-    git log --oneline -n "$num_commits" --color
-
-    printf "\n"
-    if _git_confirm "Continue? (y/N): "; then
-        git reset --soft "HEAD~$num_commits" || return 1
-        printf "\n"
-        _git_success "Commit(s) undone. Changes remain staged."
-        git status
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# ============================================================================
-# CONFLICT RESOLUTION
-# ============================================================================
-
-# Show files with merge conflicts
-git-conflicts() {
-    _git_require_repo || return 1
-    local conflicts
-    conflicts=$(git diff --name-only --diff-filter=U)
-
-    if [[ -z "$conflicts" ]]; then
-        _git_success "No conflicts found"
-        return 0
-    fi
-
-    _git_header "Files with conflicts:"
-    echo "$conflicts"
-    printf "\n"
-    _git_info "Actions:"
-    printf "%s\n" "  git checkout --ours <file>    # Use Git's 'ours' side (operation-dependent)"
-    printf "%s\n" "  git checkout --theirs <file>  # Use Git's 'theirs' side (operation-dependent)"
-    printf "%s\n" "  git-resolve-all ours          # Resolve all with Git's 'ours' side"
-    printf "%s\n" "  git-resolve-all theirs        # Resolve all with Git's 'theirs' side"
-}
-
-# Resolve all conflicts with strategy
-git-resolve-all() {
-    _git_require_repo || return 1
-    local strategy="$1"
-
-    if [[ "$strategy" != "ours" && "$strategy" != "theirs" ]]; then
-        _git_error "Usage: git-resolve-all <ours|theirs>"
-        printf "\n"
-        _git_info "  ours   - Use Git's 'ours' side for all conflicts (operation-dependent)"
-        _git_info "  theirs - Use Git's 'theirs' side for all conflicts (operation-dependent)"
-        return 1
-    fi
-
-    local conflicts
-    conflicts=$(git diff --name-only --diff-filter=U)
-
-    if [[ -z "$conflicts" ]]; then
-        _git_success "No conflicts to resolve"
-        return 0
-    fi
-
-    _git_info "Resolving conflicts with: $strategy"
-    echo "$conflicts"
-    printf "\n"
-    if _git_confirm "Continue? (y/N): "; then
-        local file unmerged selected_stage
-        while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            unmerged=$(git ls-files -u -- "$file") || return 1
-            selected_stage=2
-            [[ "$strategy" == "theirs" ]] && selected_stage=3
-            if ! print -r -- "$unmerged" | awk -F '[ \t]+' -v stage="$selected_stage" '$3 == stage { found=1 } END { exit !found }'; then
-                git rm -- "$file" || return 1
-            else
-                git checkout "--$strategy" -- "$file" || return 1
-                git add -- "$file" || return 1
-            fi
-            _git_success "Resolved: $file (using $strategy)"
-        done <<< "$conflicts"
-        printf "\n"
-        _git_success "All conflicts resolved. Review and commit."
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# ============================================================================
-# STASH MANAGEMENT
-# ============================================================================
-
-# Interactive stash browser with fzf
-git-stash-browse() {
-    _git_require_repo || return 1
-    _git_require_fzf || return 1
-    local stash
-    stash=$(git stash list --format='%gd %s' | fzf --preview='git stash show -p {1}' --preview-window=right:60%)
-    [[ -z "$stash" ]] && return
-
-    local stash_index
-    stash_index="${stash%% *}"
-
-    _git_info "Selected: $stash"
-    _git_header "1) Apply  2) Pop  3) Drop  4) Show  5) Cancel"
-    _git_prompt "Choose action: "
-    read -r action
-
-    case "$action" in
-        1) git stash apply "$stash_index" ;;
-        2) git stash pop "$stash_index" ;;
-        3) git stash drop "$stash_index" ;;
-        4) git stash show -p "$stash_index" ;;
-        *) _git_warn "Cancelled" ;;
+    local mode=$1 base
+    base=$(_git_get_base_branch "${2:-}") || return 1
+    _git_confirm_if_published "$base..HEAD" || return 1
+    _git_info "Rebasing onto $base ($mode)..."
+    case $mode in
+        interactive) git rebase -i "$base" ;;
+        autosquash) _git_confirm 'Continue? (y/N): ' && git rebase -i --autosquash "$base" ;;
+        ours|theirs) _git_confirm 'Continue? (y/N): ' && git rebase -X "$mode" "$base" ;;
     esac
 }
 
-# Quick stash with message
-git-stash-save() {
-    _git_require_repo || return 1
-    if [[ -z "$1" ]]; then
-        _git_error "Usage: git-stash-save <message>"
-        _git_info "Example: git-stash-save 'WIP: testing feature'"
-        return 1
-    fi
+git-rebase-interactive() { _git_rebase interactive "${1:-}"; }
+git-autosquash() { _git_rebase autosquash "${1:-}"; }
 
-    git stash push -m "$1" || return 1
-    _git_success "Stashed with message: $1"
+git-rebase-with-strategy() {
+    case ${1:-} in
+        ours|theirs) _git_rebase "$1" "${2:-}" ;;
+        *) _git_error 'Usage: git-rebase-with-strategy <ours (base)|theirs (rebased branch)> [base-branch]'; return 1 ;;
+    esac
 }
 
-# ============================================================================
-# PUSH OPERATIONS
-# ============================================================================
+# Interactive commit selection
 
-# Show what will be pushed to remote
-git-push-preview() {
+_git_pick_commits() {
+    _git_require_fzf || return 1
+    local limit=$1 revision=$2
+    shift 2
+    git log --no-color --format='%H %h %s' --topo-order -n "$limit" "$revision" -- |
+        fzf --with-nth=2.. --preview='git show --color=always {1} --' --accept-nth=1 "$@"
+}
+
+git-fixup() {
     _git_require_repo || return 1
-    local remote="${1:-origin}"
-    local branch
-    branch=$(git branch --show-current)
+    local commit=${1:-}
+    if [[ -n $commit ]]; then
+        shift
+    else
+        commit=$(_git_pick_commits 30 HEAD) || return 1
+    fi
+    git commit --fixup="$commit" "$@" || return 1
+    _git_info 'To autosquash, run: git-autosquash'
+}
 
-    if ! git rev-parse --verify "$remote/$branch" &>/dev/null; then
+git-cherry-pick-interactive() {
+    _git_require_repo || return 1
+    local base
+    local -a history selected ordered
+    base=$(_git_get_base_branch "${1:-}") || return 1
+    _git_header "Select commits to cherry-pick from $base:"
+    selected=("${(@f)$(_git_pick_commits 50 "HEAD..$base" --multi)}") || return 1
+    # Intersect in parent-first order, independent of fzf selection order.
+    history=("${(@f)$(git rev-list --topo-order --reverse -n 50 "HEAD..$base" --)}") || return 1
+    ordered=("${(@)history:*selected}")
+    (( $#ordered && $#ordered == $#selected )) || return 1
+    _git_header 'Cherry-picking commits:'
+    git log --no-walk=unsorted --oneline "${ordered[@]}" -- || return 1
+    _git_confirm 'Continue? (y/N): ' || return 1
+    git cherry-pick "${ordered[@]}"
+}
+
+# Undo and reset
+
+_git_undo() {
+    _git_require_repo || return 1
+    local mode=$1 count=$2 target response
+    _git_valid_count "$count" || return 1
+    target=$(git rev-parse --verify "HEAD~$count") || return 1
+    _git_confirm_if_published "$target..HEAD" || return 1
+    git log --oneline "$target..HEAD" -- || return 1
+    if [[ $mode == hard ]]; then
+        _git_warn 'Hard reset discards staged and unstaged tracked changes, including changes unrelated to these commits.'
+        _git_prompt "Type 'yes' to confirm: "
+        IFS= read -r response && [[ $response == yes ]] || { _git_warn 'Cancelled.'; return 1; }
+    else
+        _git_confirm 'Undo these commits and keep changes staged? (y/N): ' || return 1
+    fi
+    git reset "--$mode" "$target" || return 1
+    git status
+}
+
+git-undo-hard() { _git_undo hard "${1:-1}"; }
+git-undo-soft() { _git_undo soft "${1:-1}"; }
+
+# Conflict resolution
+
+git-conflicts() {
+    _git_require_repo || return 1
+    local conflicts
+    conflicts=$(git diff --name-only --diff-filter=U --) || return 1
+    if [[ -z $conflicts ]]; then
+        _git_info 'No conflicts found'
+        return 0
+    fi
+    _git_header 'Files with conflicts:'
+    print -r -- "$conflicts"
+    _git_info 'Use git checkout --ours|--theirs -- <file> or git-resolve-all ours|theirs.'
+    _git_info 'During rebase, ours is the base and theirs is the commit being replayed.'
+}
+
+# Run from the root in a subshell: diff returns repository-relative names.
+git-resolve-all() (
+    _git_require_repo || return 1
+    local strategy=${1:-} stage root conflicts file entries
+    case $strategy in
+        ours) stage=2 ;;
+        theirs) stage=3 ;;
+        *) _git_error 'Usage: git-resolve-all <ours|theirs>'; return 1 ;;
+    esac
+    root=$(git rev-parse --show-toplevel) || return 1
+    cd -- "$root" || return 1
+    export GIT_LITERAL_PATHSPECS=1
+    conflicts=$(git diff --name-only -z --diff-filter=U --) || return 1
+    if [[ -z $conflicts ]]; then
+        _git_info 'No conflicts to resolve'
+        return 0
+    fi
+    git-conflicts || return 1
+    _git_confirm "Resolve all using $strategy? (y/N): " || return 1
+    for file in ${(0)conflicts}; do
+        entries=$(git ls-files -u -- "$file") || return 1
+        [[ -n $entries ]] || return 1
+        if [[ $entries == *" $stage"$'\t'* ]]; then
+            git checkout "--$strategy" -- "$file" || return 1
+            git add -- "$file" || return 1
+        else
+            # A missing side of a modify/delete conflict means deletion.
+            git rm -- "$file" || return 1
+        fi
+    done
+    _git_success 'All conflicts resolved. Review and commit.'
+)
+
+# Stashes
+
+git-stash-browse() {
+    _git_require_fzf || return 1
+    local stash index action
+    stash=$(git stash list --format='%gd %s' | fzf --preview='git stash show -p {1}' --preview-window=right:60%) || return 1
+    index=${stash%% *}
+    _git_info "Selected: $stash"
+    _git_header '1) Apply  2) Pop  3) Drop  4) Show  5) Cancel'
+    _git_prompt 'Choose action: '
+    read -r action || return 1
+    case $action in
+        1) git stash apply "$index" ;;
+        2) git stash pop "$index" ;;
+        3) _git_confirm "Drop $index? (y/N): " && git stash drop "$index" ;;
+        4) git stash show -p "$index" ;;
+        *) _git_warn 'Cancelled.' ;;
+    esac
+}
+
+git-stash-save() {
+    _git_require_repo || return 1
+    if [[ -z ${1:-} ]]; then
+        _git_error 'Usage: git-stash-save <message>'
+        return 1
+    fi
+    git stash push -m "$*"
+}
+
+# Push operations
+
+_git_require_not_protected_branch() {
+    local branch=$1 remote=$2 url repo protected
+    url=$(git remote get-url --push -- "$remote") || return 1
+    case $url in
+        git@github.com:*|git://github.com/*|ssh://git@github.com/*|https://github.com/*|http://github.com/*)
+            repo=${url#*github.com[:/]}
+            repo=${repo%.git} ;;
+        *) return 0 ;;
+    esac
+    # Query the push destination, not gh's inferred repository. Never treat
+    # authentication or API failures as evidence a GitHub branch is unprotected.
+    local encoded=${branch//\%/%25}
+    encoded=${encoded//\//%2F}
+    encoded=${encoded//\#/%23}
+    if ! protected=$(gh api --hostname github.com "repos/$repo/branches/$encoded" --jq '.protected'); then
+        _git_error "Cannot verify protection for $remote/$branch."
+        return 1
+    fi
+    if [[ $protected != false ]]; then
+        _git_error "Refusing to rewrite protected branch '$branch'."
+        return 1
+    fi
+}
+
+git-push-preview() {
+    local remote=${1:-origin} branch ref
+    branch=$(_git_current_branch) || return 1
+    ref="refs/remotes/$remote/$branch"
+    if ! git show-ref --verify --quiet "$ref"; then
         _git_error "Remote branch not found: $remote/$branch"
         return 1
     fi
-
-    _git_header "Changes that will be pushed to $remote/$branch:"
-    printf "\n"
-    git log "$remote/$branch"..HEAD --oneline --graph --decorate --color
-
-    _git_header "─────────────────────────────────────────"
-    _git_info "File changes:"
-    git diff --stat "$remote/$branch"..HEAD
+    _git_header "Local commits not in $remote/$branch:"
+    git log --oneline --graph --decorate "$ref..HEAD" -- || return 1
+    git diff --stat "$ref...HEAD" --
 }
 
-# Force push
-# Usage: git-push-force [target-branch] [remote]
-#   git-push-force              → push current branch to same branch on origin
-#   git-push-force test         → push current branch to 'test' on origin
-#   git-push-force test upstream → push current branch to 'test' on upstream
+# git-push-force [target-branch] [remote]
 git-push-force() {
-    _git_require_repo || return 1
-    local local_branch
-    local_branch=$(_git_current_branch) || return 1
-
-    local target_branch="${1:-$local_branch}"
-    local remote="${2:-origin}"
-
-    _git_require_not_protected_branch "$target_branch" "$remote" || return 1
-
-    local remote_ref="refs/remotes/$remote/$target_branch"
-    if ! git rev-parse --verify "$remote_ref" &>/dev/null; then
-        _git_error "Remote branch not found: $remote/$target_branch"
+    local branch target remote=${2:-origin} expected source response
+    branch=$(_git_current_branch) || return 1
+    target=${1:-$branch}
+    git check-ref-format "refs/heads/$target" || return 1
+    expected=$(git show-ref --verify --hash "refs/remotes/$remote/$target") || return 1
+    source=$(git rev-parse --verify HEAD) || return 1
+    _git_require_not_protected_branch "$target" "$remote" || return 1
+    _git_warn "Force pushing $branch → $remote/$target..."
+    _git_header 'Remote-only commits (< removed) and local-only commits (> added):'
+    git log --left-right --oneline "$expected...$source" -- || return 1
+    _git_prompt "Type target branch name to confirm '$target': "
+    if ! IFS= read -r response || [[ $response != "$target" ]]; then
+        _git_warn 'Cancelled.'
         return 1
     fi
-    local expected_oid
-    expected_oid=$(git rev-parse --verify "$remote_ref") || return 1
-
-    _git_warn "Force pushing $local_branch → $remote/$target_branch..."
-    printf "\n"
-    _git_header "Changes to be pushed:"
-    git log "$remote_ref"..HEAD --oneline --color
-
-    printf "\n"
-    _git_prompt "Type target branch name to confirm '$target_branch': "
-    local response
-    read -r response
-
-    if [[ "$response" == "$target_branch" ]]; then
-        git push --force-with-lease="refs/heads/$target_branch:$expected_oid" \
-            "$remote" "${local_branch}:refs/heads/$target_branch"
-    else
-        _git_warn "Cancelled."
-    fi
+    git push --force-with-lease="refs/heads/$target:$expected" -- "$remote" "${source}:refs/heads/$target"
 }
 
-# Push current branch and set upstream
 git-push-set-upstream() {
-    _git_require_repo || return 1
-    local branch
-    branch=$(git branch --show-current)
-    local remote="${1:-origin}"
-
-    _git_info "Pushing $branch and setting upstream to $remote/$branch..."
-    git push -u "$remote" "$branch"
+    local branch remote=${1:-origin}
+    branch=$(_git_current_branch) || return 1
+    git push -u -- "$remote" "refs/heads/$branch"
 }
 
-# ============================================================================
-# CHERRY-PICK OPERATIONS
-# ============================================================================
+# Worktrees
 
-# Interactive cherry-pick with fzf
-git-cherry-pick-interactive() {
-    _git_require_repo || return 1
-    _git_require_fzf || return 1
-    local base_branch
-    base_branch=$(_git_get_base_branch "$1")
-
-    if [[ -z "$base_branch" ]]; then
-        _git_header "Select commits to cherry-pick from history:"
-        local commits
-        commits=$(git log --oneline -n 50 | fzf --multi --preview='git show --color=always {1}' | awk '{print $1}')
-    else
-        _git_header "Select commits to cherry-pick from $base_branch:"
-        local commits
-        commits=$(git log "$base_branch" --oneline -n 50 | fzf --multi --preview='git show --color=always {1}' | awk '{print $1}')
-    fi
-
-    [[ -z "$commits" ]] && return 1
-
-    _git_info "Cherry-picking commits:"
-    echo "$commits"
-    printf "\n"
-    if _git_confirm "Continue? (y/N): "; then
-        # git log lists newest first; apply oldest first so children follow parents.
-        git cherry-pick ${(Oaf)commits}
-    else
-        _git_warn "Cancelled."
-    fi
-}
-
-# ============================================================================
-# WORKTREE OPERATIONS
-# ============================================================================
-
-# Create a new worktree for a branch
 git-worktree-new() {
     _git_require_repo || return 1
-    if [[ -z "$1" || -z "$2" ]]; then
-        _git_error "Usage: git-worktree-new <path> <branch>"
-        _git_info "Example: git-worktree-new ../feature-x feature/new-feature"
+    if [[ -z ${1:-} || -z ${2:-} ]]; then
+        _git_error 'Usage: git-worktree-new <path> <branch>'
         return 1
     fi
-
-    local worktree_path="$1"
-    local branch="$2"
-
-    git worktree add "$worktree_path" -b "$branch" || return 1
-    _git_success "Worktree created at $worktree_path for branch $branch"
+    git worktree add -b "$2" -- "$1"
 }
 
-# List all worktrees
 git-worktree-list() {
     _git_require_repo || return 1
     git worktree list
 }
 
-# Remove a worktree
 git-worktree-remove() {
     _git_require_repo || return 1
-    if [[ -z "$1" ]]; then
-        _git_error "Usage: git-worktree-remove <path>"
+    if [[ -z ${1:-} ]]; then
+        _git_error 'Usage: git-worktree-remove <path>'
         return 1
     fi
-
-    git worktree remove "$1"
+    git worktree remove -- "$1"
 }

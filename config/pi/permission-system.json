@@ -4,16 +4,16 @@
   "promptNotifications": [
     "bell"
   ],
+  "shellTools": {
+    "bg_run": { "commandArgument": "command", "workdirArgument": "cwd" }
+  },
   "permission": {
     "*": "allow",
     "bash": {
       "*": "allow",
-      "sudo rm": "ask",
       "sudo rm *": "ask",
-      "git push": "ask",
       "git push *": "ask",
       "git * push*": "ask",
-      "git reset --hard": "ask",
       "git reset --hard *": "ask",
       "git * reset --hard*": "ask",
       "git clean *-f*": "ask",
@@ -28,18 +28,14 @@
       "git * tag -d *": "ask",
       "git branch -D *": "ask",
       "git * branch -D *": "ask",
-      "terraform apply": "ask",
       "terraform apply *": "ask",
       "terraform * apply*": "ask",
-      "terraform destroy": "ask",
       "terraform destroy *": "ask",
       "terraform * destroy*": "ask",
       "terraform * delete*": "ask",
       "terraform state rm *": "ask",
-      "tofu apply": "ask",
       "tofu apply *": "ask",
       "tofu * apply*": "ask",
-      "tofu destroy": "ask",
       "tofu destroy *": "ask",
       "tofu * destroy*": "ask",
       "tofu * delete*": "ask",
@@ -77,8 +73,6 @@
       "nix-env -e *": "ask",
       "rm -rf /*": "ask",
       "rm -fr /*": "ask",
-      "sudo rm -rf /*": "ask",
-      "sudo rm -fr /*": "ask",
       "rm -rf ~": "deny",
       "rm -rf ~/*": "deny",
       "sudo rm -rf ~": "deny",
@@ -106,9 +100,7 @@
       "chmod * -R * 777*": "deny",
       "chmod * 777* -R *": "deny",
       "sudo chmod * -R * 777*": "deny",
-      "chmod -R 777 *": "deny",
       "chmod -R 777*": "deny",
-      "sudo chmod -R 777 *": "deny",
       "sudo chmod -R 777*": "deny",
       "chown * -R /*": "deny",
       "chown * -R ~*": "deny",
@@ -118,13 +110,9 @@
       "chown -R * ~*": "deny",
       "sudo chown -R * /*": "deny",
       "sudo chown -R * ~*": "deny",
-      "reboot": "deny",
       "reboot *": "deny",
-      "sudo reboot": "deny",
       "sudo reboot *": "deny",
-      "shutdown": "deny",
       "shutdown *": "deny",
-      "sudo shutdown": "deny",
       "sudo shutdown *": "deny"
     },
     "external_directory": "allow",
@@ -178,12 +166,6 @@
       "kubernetes*install*": "ask",
       "incident-io*create*": "ask",
       "incident-io*escalat*": "ask",
-      "mcp__*": "allow",
-      "mcp__*delete*": "ask",
-      "mcp__*merge*": "ask",
-      "mcp__*push*": "ask",
-      "mcp__*terminate*": "ask",
-      "mcp__*deregister*": "ask",
       "mcp__github*create_or_update_file*": "ask",
       "mcp__github*remove*": "ask",
       "mcp__github*fork*": "ask",
@@ -195,8 +177,8 @@
       "mcp__kubernetes*create_or_update*": "ask",
       "mcp__kubernetes*exec*": "ask",
       "mcp__kubernetes*install*": "ask",
-      "mcp__incident-io*create*": "ask",
-      "mcp__incident-io*escalat*": "ask"
+      "mcp__incident?io*create*": "ask",
+      "mcp__incident?io*escalat*": "ask"
     }
   }
 }

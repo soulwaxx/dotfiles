@@ -1,5 +1,6 @@
 {
   "disableDefaultAgents": true,
+  "toolDescriptionMode": "compact",
   "fallbackSubagent": "none",
   "packageAgents": true,
   "packageWorkflows": false,

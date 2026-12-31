@@ -81,7 +81,6 @@ in
       _ZO_RESOLVE_SYMLINKS = "1";
       # npm -g can't write to the read-only Nix store — redirect to a writable prefix
       NPM_CONFIG_PREFIX = "$HOME/.npm-global";
-      HOMEBREW_NO_REQUIRE_TAP_TRUST = "1";
     };
 
     # Cache strategy borrowed from ez-compinit: zsh's own `Nmh-20` glob

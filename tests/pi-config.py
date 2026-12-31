@@ -5,15 +5,14 @@ import json
 from pathlib import Path
 import sys
 
-fixtures, ponytail_file, billion_file = (
+fixtures, billion_file, permissions = (
     json.loads(Path(path).read_text()) for path in sys.argv[1:]
 )
 
-assert ponytail_file == {
-    "defaultMode": "lite",
-    "quietStartup": True,
-    "hideStatus": False,
-}, ponytail_file
+assert permissions["shellTools"]["bg_run"] == {
+    "commandArgument": "command",
+    "workdirArgument": "cwd",
+}
 assert billion_file["pi"]["inline"] is False, billion_file
 assert billion_file["pi"]["subagents"] is False, billion_file
 assert billion_file["autoUpdate"] is True, billion_file
@@ -31,23 +30,30 @@ for host, fixture in fixtures.items():
     packages = fixture["settings"]["packages"]
     sources = [p["source"] if isinstance(p, dict) else p for p in packages]
 
-    # Exact entries also reject version pins and duplicates.
-    assert [p for p, s in zip(packages, sources) if "ponytail" in s] == [
-        {"source": "npm:@dietrichgebert/ponytail", "skills": []}
-    ], (host, packages)
-    check_link(host, fixture["ponytailLink"], "ponytail.json")
-
     agents = fixture["agents"]
     expected = {"infra-reviewer", "researcher", "reviewer", "scout", "worker"}
     if fixture["darwin"]:
         expected.add("wiki-vault")
     assert set(agents) == {f"{name}.md" for name in expected}, (host, agents.keys())
+    assert bool(fixture["wikiExtension"]) == fixture["darwin"], host
     for name, text in agents.items():
-        excluded = "builtin:mcp" if name == "worker.md" else "builtin:mcp, pi-extension"
+        if name == "wiki-vault.md":
+            assert text.endswith("/.pi/agent/wiki-vault.generated.md $out"), text
+            extension = fixture["wikiExtension"]
+            assert "@soulwaxx/obsidian-second-brain/agents/pi/wiki-vault.md" in extension
+            assert 'disallowed_tools: "web_enable"' in extension
+            assert 'exclude_extensions: "builtin:mcp, pi-background"' in extension
+            assert 'thinking: "medium"' in extension
+            scout = agents["scout.md"].split("model: ")[1].splitlines()[0]
+            assert f'model: "{scout}"' in extension
+            continue
         frontmatter = text.split("---\n")[1].splitlines()
+        # Without an ext: selector, pi-subagents exposes every extension tool.
+        tools = next(line for line in frontmatter if line.startswith("tools:"))
+        assert "ext:" in tools, (host, name, tools)
         assert [
             line for line in frontmatter if line.startswith("exclude_extensions:")
-        ] == [f"exclude_extensions: {excluded}"], (host, name, frontmatter)
+        ] == ["exclude_extensions: builtin:mcp, pi-background"], (host, name, frontmatter)
 
     billion_sources = [s for s in sources if "billion-context" in s]
     if host != "personal-mac":

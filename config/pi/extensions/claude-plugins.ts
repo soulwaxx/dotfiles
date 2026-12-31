@@ -162,7 +162,7 @@ export function translateAgent(source: string, file: string, env: AgentEnv) {
 	// Claude Code preloads `skills:` and does not inherit the parent's skills.
 	// pi-subagents preloads only from standard skill directories, so the body
 	// reads them by path instead, as the dotfiles agents do.
-	out.push("prompt_mode: replace", "skills: false", "exclude_extensions: pi-extension");
+	out.push("prompt_mode: replace", "skills: false", "exclude_extensions: pi-background");
 	const preamble = [
 		`First read ${join(env.agentDir, "AGENTS.md")} and every AGENTS.md that applies to your working directory.`,
 		...(skillFiles.length ? [`Before starting, read and follow ${skillFiles.join(", ")}.`] : []),
