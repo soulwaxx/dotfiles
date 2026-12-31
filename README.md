@@ -146,7 +146,7 @@ Useful shell aliases:
 
 ## Yazi trial
 
-Use `y` in zsh to browse and return to the final directory: native `q` writes the directory for the shell wrapper, while `Q` quits without changing it. In Neovim, `<leader>fy` opens Yazi at the current file, falling back to cwd for unnamed or special buffers. Snacks explorer and FFF find/grep remain unchanged; directory opening is not redirected to Yazi. Existing `p7zip` supplies `7z` for archive support on both platforms.
+Use `y` in zsh to browse and return to the final directory: native `q` writes the directory for the shell wrapper, while `Q` quits without changing it. In Neovim, `<leader>fy` opens Yazi at the current file, falling back to cwd for unnamed or special buffers. The sidebar uses Neo-tree and Edgy for directory browsing; Snacks Picker handles workspace, repository and folder searches. See [the Neovim cheatsheet](config/nvim/CHEATSHEET.md#sidebar) for controls. Existing `p7zip` supplies `7z` for archive support on both platforms.
 
 Check previews separately: run standalone `y` in a terminal and inspect representative text, image, and archive files; then use `<leader>fy` inside Neovim and check the same previews there. Image preview depends on the terminal and embedded terminal capabilities, so success in one does not establish success in the other.
 

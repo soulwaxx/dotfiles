@@ -46,7 +46,7 @@ local function repo_status(dir)
 end
 
 local function find_repos()
-  local root = vim.fn.getcwd()
+  local root = require("workspace").root()
   local items = {}
   for name, t in vim.fs.dir(root) do
     local dir = root .. "/" .. name
@@ -62,14 +62,6 @@ local function find_repos()
     return a.text < b.text
   end)
   return items
-end
-
-local function reroot_explorer(dir)
-  local explorer = Snacks.picker.get({ source = "explorer" })[1]
-  if explorer then
-    explorer:close()
-  end
-  Snacks.explorer({ cwd = dir })
 end
 
 function M.pick()
@@ -96,7 +88,7 @@ function M.pick()
     confirm = function(picker, item)
       picker:close()
       if item then
-        reroot_explorer(item.dir)
+        require("sidebar").show(item.dir)
       end
     end,
   })

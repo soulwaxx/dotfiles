@@ -2,16 +2,11 @@
 -- Use the plugin's flavour name to avoid Neovim's bundled catppuccin.vim.
 local colorscheme = vim.env.NVIM_COLORSCHEME or "catppuccin-mocha"
 
--- Shared ignore globs for the pickers/explorer below. Mirrored by hand in
--- config/vscode/settings.json (files.exclude) — no shared source between
--- that static JSON and this lua.
-local ignored_globs = {
-  "**/.pytest_cache",
-  "**/.terraform",
-  "**/.venv",
-  "**/__pycache__",
-  "**/venv",
-}
+local function search(source, scope)
+  return function()
+    return require("workspace").pick(source, scope)
+  end
+end
 
 return {
   {
@@ -45,6 +40,7 @@ return {
         mason = true,
         mini = { enabled = true, indentscope_color = "overlay2" },
         native_lsp = { enabled = true },
+        neo_tree = true,
         noice = true,
         notifier = true,
         render_markdown = true,
@@ -77,6 +73,12 @@ return {
 
   {
     "folke/snacks.nvim",
+    keys = {
+      { "<leader><space>", search("files"), desc = "Find workspace files" },
+      { "<leader>/", search("grep"), desc = "Grep workspace" },
+      { "<leader>ff", search("files", "Repository"), desc = "Find repository files" },
+      { "<leader>sg", search("grep", "Repository"), desc = "Grep repository" },
+    },
     opts = {
       -- Inline image/mermaid/math rendering in markdown and image buffers.
       -- Opt-in module (off by default): without this the imagemagick,
@@ -88,27 +90,21 @@ return {
         timeout = 5000,
       },
       picker = {
-        -- Snacks shows hidden and gitignored files, filtering only the explicit
-        -- ignored_globs set. FFF intentionally keeps its own supported policy:
-        -- it honors .gitignore and picker-only .ignore files. Runtime toggles:
-        -- <a-h> hidden, <a-i> ignored (Snacks only).
-        hidden = true,
-        ignored = true,
-        exclude = ignored_globs,
+        -- Include dotfiles across sibling repos. Alt-i bypasses ignore files,
+        -- but these explicit exclusions still apply to fd and ripgrep.
+        -- Source defaults override global picker options (notably files.hidden).
         sources = {
-          explorer = {
-            hidden = true,
-            ignored = true,
-            exclude = ignored_globs,
-            win = {
-              list = {
-                keys = {
-                  -- Use the global workspace grep, not the hovered directory.
-                  ["<leader>/"] = false,
-                },
-              },
-            },
-          },
+          files = { hidden = true, ignored = false },
+          grep = { hidden = true, ignored = false },
+        },
+        exclude = {
+          "**/.git",
+          "**/.pytest_cache",
+          "**/.terraform",
+          "**/.venv",
+          "**/__pycache__",
+          "**/venv",
+          "**/node_modules",
         },
       },
     },

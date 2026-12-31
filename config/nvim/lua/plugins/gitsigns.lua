@@ -8,6 +8,9 @@ return {
         "<LeftMouse>",
         function()
           local mouse = vim.fn.getmousepos()
+          if require("sidebar").mouse(mouse, "<LeftMouse>") then
+            return ""
+          end
           if mouse.winid == 0 or mouse.line == 0 then
             return "<LeftMouse>"
           end

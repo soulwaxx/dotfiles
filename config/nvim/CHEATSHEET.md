@@ -1,6 +1,6 @@
 # Neovim (LazyVim) cheatsheet
 
-Leader is `<Space>`. File finding and live grep use **fff.nvim**; other picker sources use **snacks.picker**. The file explorer uses **snacks.explorer** with LazyVim's default layout. Project search-and-replace is **grug-far**.
+Leader is `<Space>`. File finding, live grep and other pickers use **snacks.picker**. The sidebar stacks **Open Editors** above **Neo-tree** using Edgy. Project search-and-replace is **grug-far**.
 Meta-tip: press `<Space>` and pause. which-key lists every binding under it. `<leader>sk` searches all keymaps. This sheet is the high-value subset, not the full set.
 
 ## The three you asked for
@@ -33,21 +33,28 @@ Use `<leader>cr` over text replace when renaming a variable or function: it foll
 
 | Keys | Action |
 | --- | --- |
-| `<leader>/` / `<leader>sg` | Live grep with fff.nvim (Files panel root when open, otherwise cwd; ignores the hovered folder) |
-| `<leader><space>` / `<leader>ff` | Find files with fff.nvim |
+| `<leader><space>` / `<leader>/` | Find files / grep text in the workspace, even with Explorer closed or re-rooted |
+| `<leader>ff` / `<leader>sg` | Find files / grep text in the current Git repository |
+| `g/` in Explorer | Grep the selected directory or a file's parent |
+| `<leader>,` | Pick an open buffer |
 | `<leader>sG` | Snacks live grep in the current working directory |
 | `<leader>sw` | Snacks grep for the word under the cursor (works in visual mode too) |
 
-fff honors `.gitignore` and picker-only `.ignore` files. The Files panel and Snacks pickers show hidden and gitignored files, excluding `.pytest_cache`, `.terraform`, `.venv`, `__pycache__`, and `venv`. In the explorer, `H` / `I` toggle hidden/ignored files; Snacks pickers use `<a-h>` / `<a-i>`.
+The picker title shows the scope and directory. Repository searches use the active file or selected sidebar item and fall back to the workspace outside Git. `<a-c>` switches between repository and workspace without changing Explorer or cwd.
 
-To scope a grep to one subfolder: hover it in the explorer and press `.` to make it the explorer root before searching, or use grug-far (`<leader>sr`) and set its Files field to the folder path or a glob.
+Search includes hidden files (such as `.github`) but respects `.gitignore` and `.ignore`. `<a-h>` toggles hidden files and `<a-i>` includes ignored files for this search. `.git`, `.pytest_cache`, `.terraform`, `.venv`, `__pycache__`, `venv` and `node_modules` stay excluded. Explorer shows ignored files by default; `I` toggles its exclusions except `.git`.
+
+To search one subfolder, select it in Explorer and press `g/` or right-click → Find in folder. This leaves the tree root unchanged. To restrict replacements, use grug-far (`<leader>sr`) and set its Files field to the folder path or a glob.
 
 ## Files and buffers
 
 | Keys | Action |
 | --- | --- |
-| `<leader>e` / `<leader>fe` | Toggle Snacks explorer (project root) |
-| `<leader>E` / `<leader>fE` | Toggle Snacks explorer (cwd) |
+| `<leader>e` / `<leader>fe` | Toggle Open Editors and Explorer together |
+| `<leader>E` / `<leader>fE` | Return the sidebar to the workspace root |
+| `<C-h>` / `<C-l>` | Move left into Explorer / return to the editor (navigate ordinary splits first) |
+| `<leader>bs` / `<leader>ba` | Save all / close all editors |
+| `<leader>bo` / `<leader>bc` | Close other editors / close saved editors |
 | `<leader>fy` | Trial Yazi at the current file, or cwd for an unnamed or special buffer |
 | `<S-l>` / `<S-h>` | Next / previous buffer |
 | `<leader>,` | Switch buffer via picker |
@@ -56,19 +63,20 @@ To scope a grep to one subfolder: hover it in the explorer and press `.` to make
 
 ### Yazi trial
 
-In the shell, `y` opens Yazi and changes the shell directory to its final directory on native `q`; `Q` quits without returning a directory. In Neovim, `<leader>fy` opens the embedded Yazi picker. This trial does not replace Snacks explorer or FFF find/grep, and opening directories still uses the existing explorer.
+In the shell, `y` opens Yazi and changes the shell directory to its final directory on native `q`; `Q` quits without returning a directory. In Neovim, `<leader>fy` opens the embedded Yazi picker. Yazi is optional; Neo-tree handles directories and Snacks handles find/grep.
 
-### Snacks file explorer
+### Sidebar
 
-Start with `nvim .` (or the `v` shell alias), or press `<leader>e` inside Neovim. The explorer is a single file tree; use `<leader>,` for the open-buffer picker.
+`nvim .` (or `v`) and file launches show the sidebar. Bare `nvim` keeps the dashboard. Click either section title or press `za` there to collapse it. Drag the right edge to resize. `q` closes both panes.
 
-- `<CR>` or `l` opens a file or expands a folder; `h` closes a folder and `<BS>` moves up a directory.
-- `<C-v>` opens a file in a vertical split; `<C-s>` opens a horizontal split.
-- `?` shows the explorer's available keybindings.
+- Open Editors shows up to nine rows, then scrolls. Files are never closed automatically. `●` marks edits. Click a file or press `<CR>` / `l` to switch; click `×` or press `x` to close it. The header buttons save all and close all. Cancel stops the whole close operation.
+- Explorer: click or press `<CR>` to open a file or toggle a folder. `h` / `H` collapses or moves to the parent; `l` / `L` expands, enters or opens. `<BS>` moves the tree root up; `.` sets the root.
+- `<C-v>` / `<C-s>` open vertical / horizontal splits. `?` shows bindings. Right-click or press `<F2>` for actions.
+- Explorer toolbar, left to right: new file (`a`), new folder (`A`), refresh (`R`), collapse folders (`z`), toggle exclusions (`I`).
 
 ### File operations
 
-Use `a` to create a file/directory (end the name with `/` for a directory), `r` to rename, `m` to move, or `c` to copy. `y` yanks paths and `p` pastes copied files into the selected directory. `<Tab>` selects multiple entries. `d` **deletes a file from disk**, using the system trash when available; it does not just close a buffer.
+`r` renames, `m` moves and `c` duplicates. Use `x` / `y` to cut / copy and `p` to paste. `gy` / `gY` copy absolute / tree-relative paths. `T` moves to Trash; permanent deletion (`d`) is disabled. `gt` opens a terminal here and `gF` reveals the item in Finder on macOS.
 
 `<leader>er` re-roots Files at the current file's Git repository. `<leader>gw` picks a workspace repository with uncommitted/unpushed work and opens Files there.
 
@@ -300,10 +308,16 @@ from herdr's keybind menu to pass `<C-a>` through.
 
 ## Sessions and layouts
 
+`v` / `nvim .` / `nvim path/to/project` restore a directory's layout independently of Git branch. Exiting or switching saves files' paths, splits, cursor positions and sidebar state, **not unsaved text**. A switch prompts to save, discard or cancel unsaved edits; close running terminals first. Missing files are skipped.
+
+Bare `nvim` keeps the dashboard. Single-file launches and Start Fresh (dashboard `n`, or `nvim --cmd 'let g:workspace_fresh=1' .`) do not restore or overwrite a layout unless you explicitly restore one. New sessions live under `stdpath('state')/workspaces/sessions/`; old Persistence sessions in `stdpath('state')/sessions/` are not imported or changed.
+
 | Keys | Action |
 | --- | --- |
-| `<leader>ql` | Restore last session |
-| `<leader>qs` | Restore session (pick from list) |
+| `<leader>qS` | Pick a recent workspace (dashboard: `p`) |
+| `<leader>ql` | Restore the last other workspace |
+| `<leader>qs` | Restore this workspace's saved layout (dashboard: `s`) |
+| `<leader>qd` | Stop saving this workspace until another restore |
 | `<leader>uu` | Undo tree (builtin `nvim.undotree`) |
 | `<leader>uz` | Toggle Zen mode |
 | `<leader>uZ` / `<leader>wm` | Toggle window zoom |
