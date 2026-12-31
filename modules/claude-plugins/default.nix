@@ -44,8 +44,8 @@ in
       type = lib.types.attrsOf lib.types.str;
       default = {
         haiku = "${config.dotfiles.pi.defaultProvider}/claude-haiku-5-5";
-        sonnet = "${config.dotfiles.pi.defaultProvider}/claude-sonnet-5-5";
-        opus = "${config.dotfiles.pi.defaultProvider}/claude-opus-5-5";
+        sonnet = "${config.dotfiles.pi.defaultProvider}/claude-sonnet-5-6";
+        opus = "${config.dotfiles.pi.defaultProvider}/claude-opus-5-6";
       };
       description = "pi models for Claude Code agent `model:` aliases; pi-subagents' fuzzy match would otherwise pick the shortest matching id.";
     };
